@@ -5026,6 +5026,32 @@ mod tests {
     }
 
     #[test]
+    fn a_parameter_that_admits_only_undefined_is_only_omitted() {
+        let absent = [typed_param("a", TypeRef::Undefined)];
+        assert_eq!(shapes("f", &[&absent]), [("f".into(), vec![])]);
+        let after = [
+            typed_param("x", TypeRef::String),
+            typed_param("a", TypeRef::Void),
+        ];
+        assert_eq!(
+            shapes("g", &[&after]),
+            [("g".into(), vec![TypeRef::String])]
+        );
+        // Before a rest argument it is passed, so that signature stays.
+        let rest = [typed_param("a", TypeRef::Undefined), variadic_param("xs")];
+        assert_eq!(
+            shapes("h", &[&rest]),
+            [
+                ("h".into(), vec![]),
+                (
+                    "h_with_a_and_xs".into(),
+                    vec![TypeRef::Undefined, TypeRef::Any]
+                ),
+            ]
+        );
+    }
+
+    #[test]
     fn a_leading_omittable_takes_undefined_as_none_on_its_first_arm() {
         let opt = |t: TypeRef| t.with_empties(Nullability::Undefined);
         let opts = TypeRef::ident("Opts");
