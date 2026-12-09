@@ -1029,7 +1029,7 @@ kind, so a structural test never catches a value a nominal one would:
    before its class, and `Shape[sides = 4]` before `Shape`, however
    they're listed;
 3. structural tests: interfaces with no `instance`;
-4. `typeof` primitives (and their boxes);
+4. `typeof` primitives (and their boxes), and carrier enums;
 5. `Any` and type parameters.
 
 A **nested enum** arm (one payload field, a non-nullable enum without a

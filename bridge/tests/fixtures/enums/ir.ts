@@ -109,6 +109,10 @@ enum FlagsOrName {
   Flags(Flags);
   Name(str);
 }
+enum NumOrFlags {
+  Num(f64);
+  Flags(Flags);
+}
 
 class Probe {
   method(v: Method): Method;
@@ -137,4 +141,5 @@ class Probe {
   bigOrNum(v: BigOrNum): BigOrNum;
   bigOrAny(): BigOrAny;
   flagsOrName(v: FlagsOrName): FlagsOrName;
+  numOrFlags(): NumOrFlags;
 }

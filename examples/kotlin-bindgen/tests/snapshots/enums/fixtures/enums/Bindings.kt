@@ -474,6 +474,13 @@ fun unspan(of: OfKind2) {
 
 fun unspan(of: ReadableStream) = unspan(OfKind2.ReadableStream(of))
 
+fun levelOrNumber(): LevelOrNumberKind {
+    val r0 = try { fixtures.enums.flat.levelOrNumber() } catch (e: kotlin.js.JsException) { throw raiseErr(e) }
+    val s1 = fixtures.enums.flat.ret_f64()
+    val s2 = fixtures.enums.flat.ret_i32()
+    return decodeLevelOrNumberKind(r0, s1, s2)!!
+}
+
 object Time {
     fun add(amount: Double, unit: Unit_) {
         try { fixtures.enums.flat.Time_add_f64_Unit(amount, unit.index) } catch (e: kotlin.js.JsException) { throw raiseErr(e) }
@@ -1026,6 +1033,20 @@ fun JsAny.toOfKind2(): OfKind2 {
     val r1 = fixtures.enums.flat.unbox_OfKind2(this)
     val s2 = fixtures.enums.flat.ret_externref()
     return decodeOfKind2(r1, s2)!!
+}
+
+/** `LevelOrNumberKind` as its box: its arm's JS value. */
+fun LevelOrNumberKind.toJs(): JsAny {
+    val w0 = encodeLevelOrNumberKind(this)
+    return fixtures.enums.flat.box_LevelOrNumberKind(w0.arm, w0.s0, w0.s1)!!
+}
+
+/** The `LevelOrNumberKind` a box holds; a `JsException` unless it's one of its arms. */
+fun JsAny.toLevelOrNumberKind(): LevelOrNumberKind {
+    val r1 = fixtures.enums.flat.unbox_LevelOrNumberKind(this)
+    val s2 = fixtures.enums.flat.ret_f64()
+    val s3 = fixtures.enums.flat.ret_i32()
+    return decodeLevelOrNumberKind(r1, s2, s3)!!
 }
 
 value class Level(val value: Int) {
@@ -1646,6 +1667,26 @@ fun decodeOfKind2(arm: Int, s0: JsAny?): OfKind2? = when (arm) {
     1 -> OfKind2.All
     2 -> OfKind2.ReadableStream(s0!!.unsafeCast<ReadableStream>())
     else -> throw IllegalStateException("OfKind2: arm $arm")
+}
+
+sealed interface LevelOrNumberKind {
+    data class F64(val value: Double) : LevelOrNumberKind
+    data class Level(val value: fixtures.enums.Level) : LevelOrNumberKind
+}
+
+class LevelOrNumberKindWire(val arm: Int, val s0: Double, val s1: Int)
+
+fun encodeLevelOrNumberKind(v: LevelOrNumberKind?): LevelOrNumberKindWire = when (v) {
+    null -> LevelOrNumberKindWire(0, 0.0, 0)
+    is LevelOrNumberKind.F64 -> LevelOrNumberKindWire(1, v.value, 0)
+    is LevelOrNumberKind.Level -> LevelOrNumberKindWire(2, 0.0, v.value.value)
+}
+
+fun decodeLevelOrNumberKind(arm: Int, s0: Double, s1: Int): LevelOrNumberKind? = when (arm) {
+    0 -> null
+    1 -> LevelOrNumberKind.F64(s0)
+    2 -> LevelOrNumberKind.Level(Level(s1))
+    else -> throw IllegalStateException("LevelOrNumberKind: arm $arm")
 }
 
 sealed interface Err {

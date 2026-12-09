@@ -11,6 +11,7 @@
 // `type Tint`: `"warm" | "cool" | string | true | 0` takes the enum `Tint`, which no use declares, so the alias is not lowered
 // `type Grade`: `0 | 5 | 10 | "auto"` takes the enum `Grade`, which no use declares, so the alias is not lowered
 // `type Span`: `"hour" | "week" | string` takes the enum `Span`, which no use declares, so the alias is not lowered
+// `levelOrNumber()`: the result reads `LevelOrNumberKind`, whose arms `F64` and `Level` can't be told apart (`number`): each reads as `F64`
 ir 1;
 
 enum Level: i32 {
@@ -196,6 +197,7 @@ interface Shape {
 pad(to: union ToKind) throws;
 span(of: union OfKind) throws;
 unspan(of: union OfKind2) throws;
+levelOrNumber(): LevelOrNumberKind throws;
 
 enum AlignWhere {
   @js("start") Start;
@@ -392,6 +394,11 @@ enum OfKind {
 enum OfKind2 {
   @js("all") All;
   ReadableStream(ReadableStream);
+}
+
+enum LevelOrNumberKind {
+  F64(f64);
+  Level(Level);
 }
 
 class ArrayBuffer {}

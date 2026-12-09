@@ -8,7 +8,7 @@ class Probe {
     this.next = undefined;
   }
 }
-for (const m of ["method", "optMethod", "mode", "flags", "optFlags", "small", "body", "optBody", "data", "value", "strict", "maybe", "pick", "wide", "tri", "either", "sized", "count", "index", "bigOrNum", "bigOrAny", "flagsOrName", "arg", "unit", "time", "gapped"]) {
+for (const m of ["method", "optMethod", "mode", "flags", "optFlags", "small", "body", "optBody", "data", "value", "strict", "maybe", "pick", "wide", "tri", "either", "sized", "count", "index", "bigOrNum", "bigOrAny", "flagsOrName", "numOrFlags", "arg", "unit", "time", "gapped"]) {
   Probe.prototype[m] = function (v) {
     this.seen.push(v);
     return this.next;
@@ -255,5 +255,8 @@ L.balanced(() => {
 });
 L.throwsType(() => call("Probe#flagsOrName(FlagsOrName)", -1, 1, 0, 0), /u32/);
 L.throwsType(() => call("Probe#flagsOrName(FlagsOrName)", true, 1, 0, 0), /FlagsOrName/);
+// Its test is a number's, so beside a number arm the first declared reads.
+assert.deepEqual(call("Probe#numOrFlags()", 1.5), [1, 1.5, 0]);
+assert.deepEqual(call("Probe#numOrFlags()", 1), [1, 1, 0]);
 
 console.log("ok");

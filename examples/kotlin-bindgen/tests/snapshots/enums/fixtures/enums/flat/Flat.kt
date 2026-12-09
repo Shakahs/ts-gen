@@ -367,6 +367,10 @@ external fun span_OfKind(p0: Int, p1: JsAny?)
 @JsFun("(p0, p1) => { throw new Error('ts-gen: unlinked import') }")
 external fun unspan_OfKind2(p0: Int, p1: JsAny?)
 
+/** tw:js/global levelOrNumber() */
+@JsFun("() => { throw new Error('ts-gen: unlinked import') }")
+external fun levelOrNumber(): Int
+
 /** tw:unbox Level */
 @JsFun("(p0) => { throw new Error('ts-gen: unlinked import') }")
 external fun unbox_Level(p0: JsAny?): Int
@@ -726,4 +730,12 @@ external fun unbox_OfKind2(p0: JsAny?): Int
 /** tw:box OfKind2 */
 @JsFun("(p0, p1) => { throw new Error('ts-gen: unlinked import') }")
 external fun box_OfKind2(p0: Int, p1: JsAny?): JsAny?
+
+/** tw:unbox LevelOrNumberKind */
+@JsFun("(p0) => { throw new Error('ts-gen: unlinked import') }")
+external fun unbox_LevelOrNumberKind(p0: JsAny?): Int
+
+/** tw:box LevelOrNumberKind */
+@JsFun("(p0, p1, p2) => { throw new Error('ts-gen: unlinked import') }")
+external fun box_LevelOrNumberKind(p0: Int, p1: Double, p2: Int): JsAny?
 

@@ -1084,6 +1084,18 @@ function $h36(v, cx) {
   $fail("FlagsOrName", v);
 }
 
+function $h37(v, cx) {
+  if (typeof v === "number") {
+    const t1 = $num(v, "f64");
+    return [1, t1, 0];
+  }
+  if (typeof v === "number") {
+    const t2 = $int(v, 0, 4294967295, "u32");
+    return [2, 0, t2];
+  }
+  $fail("NumOrFlags", v);
+}
+
 // ("tw:js/global", "Init#get:url()")
 function $f0(w0_0) {
   const cx = $cx;
@@ -1538,12 +1550,25 @@ function $f26(w0_0, w1_0, w1_1, w1_2) {
   }
 }
 
+// ("tw:js/global", "Probe#numOrFlags()")
+function $f27(w0_0) {
+  const r = w0_0.numOrFlags();
+  const t1 = $h37(r, null);
+  const t2 = t1[0];
+  const t3 = t1[1];
+  const t4 = t1[2];
+  const ra = $ret();
+  ra.f64[0] = t3;
+  ra.i32[2] = t4;
+  return t2;
+}
+
 export function instantiate(language, bridge, imports = {}) {
   if ($B) throw new Error("this bridge is already instantiated");
   $cls0 = $class(globalThis.ReadableStream);
   $cls1 = $class(globalThis.Request);
   $B = new WebAssembly.Instance(bridge, {
-    "tw:glue": { r0: $f0, ig1: $f1, ig2: $f2, ig3: $f3, ig4: $f4, r5: $f5, ig6: $f6, r7: $f7, r8: $f8, r9: $f9, r10: $f10, r11: $f11, r12: $f12, ig13: $f13, ig14: $f14, r15: $f15, r16: $f16, r17: $f17, r18: $f18, r19: $f19, r20: $f20, r21: $f21, r22: $f22, r23: $f23, r24: $f24, r25: $f25, r26: $f26, throw_value: $throwValue },
+    "tw:glue": { r0: $f0, ig1: $f1, ig2: $f2, ig3: $f3, ig4: $f4, r5: $f5, ig6: $f6, r7: $f7, r8: $f8, r9: $f9, r10: $f10, r11: $f11, r12: $f12, ig13: $f13, ig14: $f14, r15: $f15, r16: $f16, r17: $f17, r18: $f18, r19: $f19, r20: $f20, r21: $f21, r22: $f22, r23: $f23, r24: $f24, r25: $f25, r26: $f26, r27: $f27, throw_value: $throwValue },
   }).exports;
   $S = new $Scratch($B);
   $constants($B.ttable, 128);
@@ -1578,6 +1603,7 @@ export function instantiate(language, bridge, imports = {}) {
       "Probe#bigOrNum(BigOrNum)": $B.ix24,
       "Probe#bigOrAny()": $B.ix25,
       "Probe#flagsOrName(FlagsOrName)": $B.ix26,
+      "Probe#numOrFlags()": $B.ix27,
     },
   });
   $X = instance.exports;

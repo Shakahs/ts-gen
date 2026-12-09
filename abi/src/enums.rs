@@ -222,6 +222,20 @@ pub fn resolve<'a>(symbols: &'a Symbols<'a>, path: &Path, cx: &Context<'_>) -> O
     }
 }
 
+/// The carrier of the enum `path` names in `cx`, its own or its bases'.
+pub fn carrier(symbols: &Symbols<'_>, path: &Path, cx: &Context<'_>) -> Option<Scalar> {
+    fn of(symbols: &Symbols<'_>, e: &EnumRef<'_>, depth: u32) -> Option<Scalar> {
+        let cx = e.context();
+        e.decl.carrier.or_else(|| {
+            let bases = e.decl.extends.iter().filter(|_| depth < 32);
+            bases
+                .filter_map(|p| resolve(symbols, p, &cx))
+                .find_map(|b| of(symbols, &b, depth + 1))
+        })
+    }
+    of(symbols, &resolve(symbols, path, cx)?, 0)
+}
+
 /// Flattens the enum `e`, declared at `loc` (`None` for `err`). Errors are
 /// the hierarchy's validation errors: unknown or non-enum bases, cycles,
 /// duplicate arm names, more than one `@fallback`, a `@fallback` that isn't
@@ -255,7 +269,7 @@ impl<'a> Flattener<'_, 'a> {
     /// literals, then nominal tests (`instanceof`, an `instance`,
     /// `Array.isArray`, function and thenable), then structural ones
     /// (interfaces with no `instance`, and nested enums),
-    /// then `typeof` primitives, then `Any`. A nominal test never matches
+    /// then `typeof` primitives and carrier enums, then `Any`. A nominal test never matches
     /// what an earlier structural one would have caught by mistake. A
     /// `buffer` is structural: it takes every view class.
     fn test_rank(&self, a: &FlatArm<'a>) -> u8 {
@@ -293,6 +307,7 @@ impl<'a> Flattener<'_, 'a> {
                     1
                 }
                 Some(Target::TypeParam | Target::Assoc) => 4,
+                _ if carrier(self.symbols, &r.path, &a.owner.context()).is_some() => 3,
                 _ => 2,
             },
             Type::Any => 4,
