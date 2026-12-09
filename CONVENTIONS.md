@@ -6288,3 +6288,11 @@ lists them for workers-types. The kinds are:
     the payloads of an enum read there. A parameter or setter that only
     writes the enum isn't reported. Nor, yet, is an enum read as the type
     argument of a class or interface (`Map<Str, E>`).
+  * A union of two union aliases that each hold an arm the other's would
+    take, such as an interface in each beside a class in the other. An
+    enum's arms are tested as declared, a nested enum's in its place
+    (IR.md §8), and the producer lists an arm ahead of one that takes its
+    values, so `Event | MessageEvent` reads a `MessageEvent` as itself.
+    Here neither enum can go first: the union is listed as written, and
+    the first enum's interface reads the second's class. The warning is
+    located at the enum, and names the two arms.

@@ -104,6 +104,6 @@ enum OkOrFatal {
 }
 
 enum ShapeOrSquare {
-  Shape(Shape);
   Square(Square);
+  Shape(Shape);
 }

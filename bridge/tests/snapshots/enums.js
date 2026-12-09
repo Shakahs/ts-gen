@@ -637,21 +637,21 @@ function $h5(arm, s0, s1, s2) {
 }
 
 function $h6(v, cx) {
-  if (v instanceof Uint8Array) {
-    const t1 = $lowerVec($L, $typed(v, Uint8Array, "u8[]"), Uint8Array, cx);
+  if (typeof v === "string") {
+    const t1 = $lowerUtf8($L, $str(v), cx);
     const t2 = t1[0];
     const t3 = t1[1];
-    return [2, t2, t3, null];
+    return [1, t2, t3, null];
+  }
+  if (v instanceof Uint8Array) {
+    const t4 = $lowerVec($L, $typed(v, Uint8Array, "u8[]"), Uint8Array, cx);
+    const t5 = t4[0];
+    const t6 = t4[1];
+    return [2, t5, t6, null];
   }
   if ($isInstance(v, $cls0)) {
-    const t4 = $instance(v, $cls0, "ReadableStream");
-    return [3, 0, 0, t4];
-  }
-  if (typeof v === "string") {
-    const t5 = $lowerUtf8($L, $str(v), cx);
-    const t6 = t5[0];
-    const t7 = t5[1];
-    return [1, t6, t7, null];
+    const t7 = $instance(v, $cls0, "ReadableStream");
+    return [3, 0, 0, t7];
   }
   $fail("Body", v);
 }
@@ -669,17 +669,17 @@ function $h7(arm, s0, s1) {
 }
 
 function $h8(v, cx) {
-  if ((v instanceof ArrayBuffer || ArrayBuffer.isView(v))) {
-    const t1 = $lowerVec($L, $bytes(v), Uint8Array, cx);
+  if (typeof v === "string") {
+    const t1 = $lowerUtf8($L, $str(v), cx);
     const t2 = t1[0];
     const t3 = t1[1];
-    return [2, t2, t3];
+    return [1, t2, t3];
   }
-  if (typeof v === "string") {
-    const t4 = $lowerUtf8($L, $str(v), cx);
+  if ((v instanceof ArrayBuffer || ArrayBuffer.isView(v))) {
+    const t4 = $lowerVec($L, $bytes(v), Uint8Array, cx);
     const t5 = t4[0];
     const t6 = t4[1];
-    return [1, t5, t6];
+    return [2, t5, t6];
   }
   $fail("Data", v);
 }
@@ -736,37 +736,37 @@ function $h12(v, cx) {
 }
 
 function $h11(v, cx) {
+  if (typeof v === "number") {
+    const t1 = $num(v, "f64");
+    return [1, t1, 0, 0n, 0, 0, null];
+  }
+  if (typeof v === "boolean") {
+    const t2 = $bool(v);
+    return [2, 0, t2, 0n, 0, 0, null];
+  }
+  if (typeof v === "bigint") {
+    const t3 = $i64(v);
+    return [3, 0, 0, t3, 0, 0, null];
+  }
+  if ((Array.isArray(v) && v.length === 2)) {
+    $tuple(v, 2, "Pair");
+    const t4 = v[0];
+    const t5 = $int(t4, 0, 4294967295, "u32");
+    const t6 = v[1];
+    const t7 = $lowerUtf8($L, $str(t6), cx);
+    const t8 = t7[0];
+    const t9 = t7[1];
+    return [4, 0, t5, 0n, t8, t9, null];
+  }
   if (v === "GET") {
     return [5, 0, 1, 0n, 0, 0, null];
   }
   if (v === "POST") {
     return [5, 0, 2, 0n, 0, 0, null];
   }
-  if ((Array.isArray(v) && v.length === 2)) {
-    $tuple(v, 2, "Pair");
-    const t1 = v[0];
-    const t2 = $int(t1, 0, 4294967295, "u32");
-    const t3 = v[1];
-    const t4 = $lowerUtf8($L, $str(t3), cx);
-    const t5 = t4[0];
-    const t6 = t4[1];
-    return [4, 0, t2, 0n, t5, t6, null];
-  }
   if (Array.isArray(v)) {
-    const t7 = $h12(v, cx);
-    return [6, 0, t7[0], 0n, t7[1], 0, null];
-  }
-  if (typeof v === "number") {
-    const t8 = $num(v, "f64");
-    return [1, t8, 0, 0n, 0, 0, null];
-  }
-  if (typeof v === "boolean") {
-    const t9 = $bool(v);
-    return [2, 0, t9, 0n, 0, 0, null];
-  }
-  if (typeof v === "bigint") {
-    const t10 = $i64(v);
-    return [3, 0, 0, t10, 0, 0, null];
+    const t10 = $h12(v, cx);
+    return [6, 0, t10[0], 0n, t10[1], 0, null];
   }
   {
     return [-1, 0, 0, 0n, 0, 0, v];
@@ -804,15 +804,15 @@ function $h15(v, cx) {
     const t1 = $future(v);
     return [1, t1, 0, 0];
   }
-  if ($isObject(v)) {
-    const t2 = $some(v, "Init");
-    return [3, t2, 0, 0];
-  }
   if (typeof v === "string") {
-    const t3 = $lowerUtf8($L, $str(v), cx);
-    const t4 = t3[0];
-    const t5 = t3[1];
-    return [2, null, t4, t5];
+    const t2 = $lowerUtf8($L, $str(v), cx);
+    const t3 = t2[0];
+    const t4 = t2[1];
+    return [2, null, t3, t4];
+  }
+  if ($isObject(v)) {
+    const t5 = $some(v, "Init");
+    return [3, t5, 0, 0];
   }
   $fail("Arg", v);
 }
@@ -984,12 +984,12 @@ function $h28(v, cx) {
 }
 
 function $h29(v, cx) {
-  if (v === "auto") {
-    return [2, 0, 0, 0];
-  }
   if (typeof v === "number") {
     const t1 = $num(v, "f64");
     return [1, t1, 0, 0];
+  }
+  if (v === "auto") {
+    return [2, 0, 0, 0];
   }
   if (typeof v === "string") {
     const t2 = $lowerUtf8($L, $str(v), cx);

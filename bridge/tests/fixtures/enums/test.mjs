@@ -186,7 +186,8 @@ assert.equal(seen(), null);
 call("Probe#maybe(str?!)", undefined, 2, 0, -1);
 assert.equal(seen(), undefined);
 
-// Arm tiers: a thenable is a future before an object is an interface.
+// Arms are tested as declared: a thenable is a future ahead of the
+// interface, which takes any object.
 assert.equal(call("Probe#arg()", { url: "u" })[0], 3);
 assert.equal(call("Probe#arg()", Promise.resolve(1))[0], 1);
 assert.equal(call("Probe#arg()", { then() {} })[0], 1);
@@ -218,7 +219,7 @@ const named = { name: "n" };
 assert.deepEqual(call("Probe#either()", named), [1, named]);
 L.throwsType(() => call("Probe#either()", "n"), /Either/);
 
-// A literal is tested before any other arm, wherever it's declared.
+// A literal is its own arm's.
 assert.equal(call("Probe#sized()", "auto")[0], 2);
 assert.deepEqual(call("Probe#sized()", 5).slice(0, 2), [1, 5]);
 L.balanced(() => {

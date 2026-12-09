@@ -6597,8 +6597,8 @@ enum TypeErr {
 }
 
 enum AnyOrTuple {
-  Any(Any);
   Tuple((Any,));
+  Any(Any);
 }
 
 enum F64OrBigInt {

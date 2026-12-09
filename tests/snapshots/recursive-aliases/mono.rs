@@ -52,13 +52,13 @@ extern "C" {
 #[wasm_bindgen(experimental_generic_mono)]
 extern "C" {
     #[wasm_bindgen(catch)]
-    pub fn tree(node: &Object, leaf: &tree::Leaf) -> Result<(), JsValue>;
+    pub fn tree(
+        node: &Function<fn(JsValue) -> Undefined>,
+        leaf: &tree::Leaf,
+    ) -> Result<(), JsValue>;
 }
 #[wasm_bindgen(experimental_generic_mono)]
 extern "C" {
     #[wasm_bindgen(catch, js_name = "tree")]
-    pub fn tree_with_function(
-        node: &Function<fn(JsValue) -> Undefined>,
-        leaf: &tree::Leaf,
-    ) -> Result<(), JsValue>;
+    pub fn tree_with_object(node: &Object, leaf: &tree::Leaf) -> Result<(), JsValue>;
 }

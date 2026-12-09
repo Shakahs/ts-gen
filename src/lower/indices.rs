@@ -112,7 +112,7 @@ fn plan(ir: &abi::Ir) -> HashMap<(Location, String), i64> {
     out
 }
 
-fn collect<'a>(
+pub(super) fn collect<'a>(
     items: &'a [abi::Decl],
     module: Option<&str>,
     ns: &mut Vec<String>,
@@ -142,7 +142,7 @@ fn collect<'a>(
     }
 }
 
-fn enums(
+pub(super) fn enums(
     items: &mut [abi::Decl],
     module: Option<&str>,
     ns: &mut Vec<String>,

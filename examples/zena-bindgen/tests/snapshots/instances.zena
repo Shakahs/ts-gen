@@ -25,8 +25,8 @@ export sealed class OkOrFatal {
 }
 
 export sealed class ShapeOrSquare {
-  case ShapeOrSquareShape(value: Shape)
   case ShapeOrSquareSquare(value: Square)
+  case ShapeOrSquareShape(value: Shape)
 }
 
 export extension class Ok on externref {
@@ -303,8 +303,8 @@ export function __OkOrFatal_decode(arm: i32, s0: externref | null): OkOrFatal | 
 }
 
 export function __ShapeOrSquare_decode(arm: i32, s0: externref | null): ShapeOrSquare | null {
-  if (arm == 1) { return new ShapeOrSquareShape((s0 as Shape)); }
-  if (arm == 2) { return new ShapeOrSquareSquare((s0 as Square)); }
+  if (arm == 1) { return new ShapeOrSquareSquare((s0 as Square)); }
+  if (arm == 2) { return new ShapeOrSquareShape((s0 as Shape)); }
   return null;
 }
 

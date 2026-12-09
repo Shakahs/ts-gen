@@ -89,8 +89,8 @@ enum CreateElementKind {
 
 enum CloseEventOrEventOrMessageEvent {
   CloseEvent(CloseEvent);
-  Event(Event);
   MessageEvent(MessageEvent);
+  Event(Event);
 }
 
 enum WebSocketOptionsKind {

@@ -302,8 +302,8 @@ export sealed class CreateElementKind {
 
 export sealed class CloseEventOrEventOrMessageEvent {
   case CloseEventOrEventOrMessageEventCloseEvent(value: CloseEvent)
-  case CloseEventOrEventOrMessageEventEvent(value: Event)
   case CloseEventOrEventOrMessageEventMessageEvent(value: MessageEvent)
+  case CloseEventOrEventOrMessageEventEvent(value: Event)
 }
 
 export sealed class WebSocketOptionsKind {
@@ -592,8 +592,8 @@ export function __CreateElementKind_decode(arm: i32, s0: externref | null): Crea
 
 export function __CloseEventOrEventOrMessageEvent_decode(arm: i32, s0: externref | null): CloseEventOrEventOrMessageEvent | null {
   if (arm == 1) { return new CloseEventOrEventOrMessageEventCloseEvent((s0 as CloseEvent)); }
-  if (arm == 2) { return new CloseEventOrEventOrMessageEventEvent((s0 as Event)); }
-  if (arm == 3) { return new CloseEventOrEventOrMessageEventMessageEvent((s0 as MessageEvent)); }
+  if (arm == 2) { return new CloseEventOrEventOrMessageEventMessageEvent((s0 as MessageEvent)); }
+  if (arm == 3) { return new CloseEventOrEventOrMessageEventEvent((s0 as Event)); }
   return null;
 }
 
@@ -624,8 +624,8 @@ export function __tw_trampoline2(env: anyref, p0_0: i32, p0_1: externref | null)
 export function __CloseEventOrEventOrMessageEvent_encode(v: CloseEventOrEventOrMessageEvent | null): inline (i32, externref | null) {
   if (v == null) { return (0, null); }
   if (v is CloseEventOrEventOrMessageEventCloseEvent) { return (1, ((v as CloseEventOrEventOrMessageEventCloseEvent).value as externref)); }
-  if (v is CloseEventOrEventOrMessageEventEvent) { return (2, ((v as CloseEventOrEventOrMessageEventEvent).value as externref)); }
-  if (v is CloseEventOrEventOrMessageEventMessageEvent) { return (3, ((v as CloseEventOrEventOrMessageEventMessageEvent).value as externref)); }
+  if (v is CloseEventOrEventOrMessageEventMessageEvent) { return (2, ((v as CloseEventOrEventOrMessageEventMessageEvent).value as externref)); }
+  if (v is CloseEventOrEventOrMessageEventEvent) { return (3, ((v as CloseEventOrEventOrMessageEventEvent).value as externref)); }
   return (0, null);
 }
 

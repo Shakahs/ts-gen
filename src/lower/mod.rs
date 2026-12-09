@@ -11,6 +11,7 @@ mod assoc;
 mod callables;
 mod indices;
 mod names;
+mod order;
 mod pad;
 mod types;
 mod unnamed;
@@ -1426,6 +1427,9 @@ impl<'a> Lowerer<'a> {
         // An overload `settle_unions` leaves to derive names nothing the
         // `union` it derives from doesn't.
         unnamed::sweep(&mut ir, &self.opts.with, &made_up);
+        for warning in order::arms(&mut ir, &self.opts.with) {
+            self.warn(warning);
+        }
         indices::number(&mut ir);
         expand_unions(&mut ir, &self.opts.with, &self.alias_enums);
         settle_unions(&mut ir, &self.opts.with);

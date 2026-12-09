@@ -788,17 +788,17 @@ function $h5(env) {
 }
 
 function $h7(v, cx) {
-  if ($isThenable(v)) {
-    const t1 = $future(v);
-    return [2, 0, t1];
-  }
   if (typeof v === "function") {
-    const t2 = $fn(v, "fn(TailStream.TailEvent<TailStream.EventType>)->future<unit>?");
-    return [1, 1, t2];
+    const t1 = $fn(v, "fn(TailStream.TailEvent<TailStream.EventType>)->future<unit>?");
+    return [1, 1, t1];
   }
   if ($isObject(v)) {
-    const t3 = $some(v, "TailStream.TailEventHandlerObject");
-    return [1, 2, t3];
+    const t2 = $some(v, "TailStream.TailEventHandlerObject");
+    return [1, 2, t2];
+  }
+  if ($isThenable(v)) {
+    const t3 = $future(v);
+    return [2, 0, t3];
   }
   $fail("TailEventHandlerTypeOrFuture", v);
 }
@@ -915,15 +915,15 @@ function $h14(arm, s0, s1) {
 }
 
 function $h17(v, cx) {
-  if (typeof v === "function") {
-    const t1 = $fn(v, "fn()->Any");
-    return [2, 0, 0, t1];
-  }
   if (typeof v === "string") {
-    const t2 = $lowerUtf8($L, $str(v), cx);
-    const t3 = t2[0];
-    const t4 = t2[1];
-    return [1, t3, t4, null];
+    const t1 = $lowerUtf8($L, $str(v), cx);
+    const t2 = t1[0];
+    const t3 = t1[1];
+    return [1, t2, t3, null];
+  }
+  if (typeof v === "function") {
+    const t4 = $fn(v, "fn()->Any");
+    return [2, 0, 0, t4];
   }
   $fail("TimerHandler", v);
 }

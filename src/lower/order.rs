@@ -1,0 +1,339 @@
+//! An enum's arms are tested in the order they're declared (IR.md §8), and
+//! a union's arms are unordered. So the enum of a union lists its arms as
+//! the union is written, except that an arm is moved ahead of an earlier
+//! one whose test would take its values: a class ahead of an interface, a
+//! literal ahead of `str`.
+
+use std::collections::HashMap;
+
+use ts_gen_abi::enums;
+use ts_gen_abi::instance::{self, Alt, Head};
+use ts_gen_abi::ir::{self as abi, JsEntries};
+use ts_gen_abi::key::Keys;
+use ts_gen_abi::resolve::{Context, Location, Symbols, Target, TypeDecl};
+
+use super::indices;
+
+/// What an arm's test passes (IR.md §8, "Arm tests").
+enum Test {
+    /// `=== lit`.
+    Literal,
+    /// A class or an `instance`, by what it tests for.
+    Instance(Vec<Alt>),
+    /// A typed array.
+    View,
+    /// An array, a tuple, a function or a thenable.
+    Nominal,
+    Buffer,
+    /// Any object: an interface with no `instance`.
+    Object,
+    Str,
+    /// Any other `typeof`.
+    Primitive,
+    Any,
+    /// A nested enum, by the arms it tests in order.
+    Enum(Vec<Test>),
+}
+
+/// Whether `a` passes values that `b`, the narrower test, is for.
+fn takes(symbols: &Symbols<'_>, a: &Test, b: &Test) -> bool {
+    use Test::*;
+    match (a, b) {
+        (Enum(arms), b) => arms.iter().any(|a| takes(symbols, a, b)),
+        (a, Enum(arms)) => arms.iter().any(|b| takes(symbols, a, b)),
+        (Any, Any) => false,
+        (Any, _) => true,
+        (Object, Instance(_) | View | Nominal | Buffer) => true,
+        // Any class may be a view's.
+        (Buffer, Instance(_) | View) => true,
+        (Str, Literal) => true,
+        (Instance(a), Instance(b)) => {
+            instance::implies(symbols, b, a) && !instance::implies(symbols, a, b)
+        }
+        _ => false,
+    }
+}
+
+struct Tests<'a> {
+    symbols: &'a Symbols<'a>,
+}
+
+impl<'a> Tests<'a> {
+    fn arm(&self, a: &abi::Arm, cx: &Context<'_>, open: &mut Vec<*const abi::Enum>) -> Test {
+        if a.meta.attrs.fallback {
+            return Test::Any;
+        }
+        if a.payload.is_empty() {
+            return Test::Literal;
+        }
+        if let Some(preds) = a.meta.attrs.js.instance() {
+            return match instance::alts(self.symbols, preds, cx) {
+                Some(alts) => Test::Instance(alts),
+                None => Test::Nominal,
+            };
+        }
+        match a.payload.as_slice() {
+            [t] => self.ty(t, cx, open),
+            // Several fields are a tuple.
+            _ => Test::Nominal,
+        }
+    }
+
+    fn ty(&self, t: &abi::Type, cx: &Context<'_>, open: &mut Vec<*const abi::Enum>) -> Test {
+        use abi::Type as T;
+        let t = match t {
+            T::Nullable(t, _) => t,
+            t => t,
+        };
+        match self.symbols.head(t, cx) {
+            T::Vec(_) | T::VecBox(_) => Test::View,
+            T::Array(_)
+            | T::ArrBox(_)
+            | T::Tuple(_)
+            | T::TupleBox(_)
+            | T::Fn(_)
+            | T::Future(..) => Test::Nominal,
+            T::Buffer => Test::Buffer,
+            T::Str | T::StrBox => Test::Str,
+            T::Any | T::Nullable(..) => Test::Any,
+            T::Named(r) => match self.symbols.resolve(&r.path, cx) {
+                Some(Target::TypeParam | Target::Assoc) => Test::Any,
+                Some(Target::Decl(loc, TypeDecl::Class(c))) => {
+                    if loc.module.is_none() && loc.path == [ts_gen_abi::layout::SYMBOL] {
+                        return Test::Primitive;
+                    }
+                    if let Some(alts) = instance::of_type(self.symbols, &r.path, cx) {
+                        return Test::Instance(alts);
+                    }
+                    match instance::class(self.symbols, &r.path, cx) {
+                        head @ Head::Class(..) => Test::Instance(vec![Alt {
+                            head: Some(head),
+                            props: Vec::new(),
+                        }]),
+                        _ if c.kind == abi::ClassKind::Class => Test::Nominal,
+                        _ => Test::Object,
+                    }
+                }
+                Some(Target::Decl(_, TypeDecl::Enum(_))) => {
+                    match enums::carrier(self.symbols, &r.path, cx) {
+                        Some(_) => Test::Primitive,
+                        None => self.nested(&r.path, cx, open),
+                    }
+                }
+                _ => Test::Object,
+            },
+            _ => Test::Primitive,
+        }
+    }
+
+    /// The arms of the enum at `path`, as it tests them. One being walked
+    /// already takes nothing more.
+    fn nested(&self, path: &abi::Path, cx: &Context<'_>, open: &mut Vec<*const abi::Enum>) -> Test {
+        let Some(e) = enums::resolve(self.symbols, path, cx) else {
+            return Test::Object;
+        };
+        let decl: *const abi::Enum = e.decl;
+        if open.contains(&decl) {
+            return Test::Enum(Vec::new());
+        }
+        let Ok(flat) = enums::flatten(self.symbols, e) else {
+            return Test::Enum(Vec::new());
+        };
+        open.push(decl);
+        let arms = flat
+            .discrimination
+            .iter()
+            .map(|&i| self.arm(flat.arms[i].arm, &flat.arms[i].owner.context(), open))
+            .collect();
+        open.pop();
+        Test::Enum(arms)
+    }
+}
+
+/// Lists `y` after each arm that is tested first, as written.
+fn visit(
+    y: usize,
+    first: &dyn Fn(usize, usize) -> bool,
+    seen: &mut Vec<bool>,
+    order: &mut Vec<usize>,
+) {
+    if std::mem::replace(&mut seen[y], true) {
+        return;
+    }
+    for x in 0..seen.len() {
+        if first(x, y) {
+            visit(x, first, seen, order);
+        }
+    }
+    order.push(y);
+}
+
+/// Lists each enum's arms in an order that reads every one, and gives a
+/// warning for each pair no order does: two nested enums that each hold an
+/// arm the other's takes.
+pub(super) fn arms(ir: &mut abi::Ir, libs: &[abi::Ir]) -> Vec<String> {
+    let mut warnings = Vec::new();
+    // The arms each enum's tests order, and the order they take.
+    let mut moved: HashMap<Location, (Vec<usize>, Vec<usize>)> = HashMap::new();
+    {
+        let libs: Vec<&abi::Ir> = libs.iter().collect();
+        let keys = Keys::with_libs(ir, &libs);
+        let tests = Tests {
+            symbols: &keys.symbols,
+        };
+        let mut all = Vec::new();
+        indices::collect(&ir.items, None, &mut Vec::new(), &mut all);
+        for (loc, e) in all {
+            if e.carrier.is_some() {
+                continue;
+            }
+            // An alias has no test, and the `@fallback` is last.
+            let at: Vec<usize> = (0..e.arms.len())
+                .filter(|&i| {
+                    let a = &e.arms[i];
+                    !a.meta.attrs.fallback && !matches!(a.value, Some(abi::ArmValue::Alias(_)))
+                })
+                .collect();
+            let cx = loc.context();
+            let of: Vec<Test> = at
+                .iter()
+                .map(|&i| tests.arm(&e.arms[i], &cx, &mut vec![e as *const abi::Enum]))
+                .collect();
+            // `x` is tested first: `y` takes values that are its, and
+            // not the other way round too.
+            let first = |x: usize, y: usize| {
+                takes(tests.symbols, &of[y], &of[x]) && !takes(tests.symbols, &of[x], &of[y])
+            };
+            let (mut seen, mut order) = (vec![false; at.len()], Vec::with_capacity(at.len()));
+            for y in 0..at.len() {
+                visit(y, &first, &mut seen, &mut order);
+            }
+            for (k, &x) in order.iter().enumerate() {
+                for &y in &order[k + 1..] {
+                    if takes(tests.symbols, &of[x], &of[y]) && takes(tests.symbols, &of[y], &of[x])
+                    {
+                        warnings.push(format!(
+                            "`{}`: arm `{}` is tested before `{}` and takes values that are its, and no order reads both",
+                            ts_gen_abi::key::location(&loc),
+                            e.arms[at[x]].name,
+                            e.arms[at[y]].name,
+                        ));
+                    }
+                }
+            }
+            if order.iter().enumerate().any(|(k, &x)| k != x) {
+                let order = order.into_iter().map(|k| at[k]).collect();
+                moved.insert(loc, (at, order));
+            }
+        }
+    }
+    indices::enums(&mut ir.items, None, &mut Vec::new(), &mut |loc, e| {
+        if let Some((at, order)) = moved.get(loc) {
+            let arms: Vec<abi::Arm> = order.iter().map(|&i| e.arms[i].clone()).collect();
+            for (&slot, arm) in at.iter().zip(arms) {
+                e.arms[slot] = arm;
+            }
+        }
+    });
+    warnings
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ordered(src: &str) -> (abi::Ir, Vec<String>) {
+        let mut ir = ts_gen_abi::text::parse(&format!("ir 1;\n{src}")).unwrap();
+        let warnings = arms(&mut ir, &[]);
+        (ir, warnings)
+    }
+
+    fn names(ir: &abi::Ir, name: &str) -> Vec<String> {
+        let mut all = Vec::new();
+        indices::collect(&ir.items, None, &mut Vec::new(), &mut all);
+        let (_, e) = all.iter().find(|(_, e)| e.name == name).unwrap();
+        e.arms.iter().map(|a| a.name.clone()).collect()
+    }
+
+    #[test]
+    fn an_arm_is_listed_ahead_of_one_that_takes_its_values() {
+        let (ir, warnings) = ordered(
+            "interface ArrayBufferView {}\nclass Blob {}\nclass ReadableStream {}\n\
+             enum BodyInit { Str(str); ArrayBufferView(ArrayBufferView); Blob(Blob); Bytes(u8[]); \
+             @js(\"none\") None; Any(Any); Stream(ReadableStream); Pair(u32, str); }\n\
+             enum Apart { Str(str); Blob(Blob); Num(f64); Stream(ReadableStream); }\n\
+             enum Rest { Any(Any); Blob(Blob); @fallback Other(Any); }",
+        );
+        // A literal ahead of `str`, the classes and nominal tests ahead of
+        // the interface, and `Any` last. `str` stays where it's written.
+        assert_eq!(
+            names(&ir, "BodyInit"),
+            [
+                "None",
+                "Str",
+                "Blob",
+                "Bytes",
+                "Stream",
+                "Pair",
+                "ArrayBufferView",
+                "Any"
+            ]
+        );
+        // Tests that share no value keep the order written.
+        assert_eq!(names(&ir, "Apart"), ["Str", "Blob", "Num", "Stream"]);
+        assert_eq!(names(&ir, "Rest"), ["Blob", "Any", "Other"]);
+        assert_eq!(warnings, [] as [&str; 0]);
+    }
+
+    #[test]
+    fn a_test_that_narrows_another_is_listed_first() {
+        let (ir, _) = ordered(
+            "class Shape {}\nclass Round extends Shape {}\nclass Ball extends Round {}\ninterface Plain {}\n\
+             @js(instance = Shape[sides = 4]) interface Square extends Shape {}\n\
+             @js(instance = Square[color = \"red\"]) interface Red extends Square {}\n\
+             @js(instance = [kind = \"ok\"]) interface Ok {}\n\
+             @js(instance = Shape[kind = \"ok\"] | Round) interface Either {}\n\
+             enum Thing { Plain(Plain); Shape(Shape); Square(Square); Ok(Ok); Red(Red); \
+             @js(instance = [a = 1, b = 2, c = 3] | [a = 0]) Tagged(Plain); N(f64); }\n\
+             enum Classes { Shape(Shape); Many(arr<f64>); Round(Round); Plain(Plain); Ball(Ball); }\n\
+             enum Apart { Round(Round); Square(Square); }\n\
+             enum Alts { Ok(Ok); Either(Either); Shape(Shape); Ball(Ball); }",
+        );
+        assert_eq!(
+            names(&ir, "Thing"),
+            ["Red", "Square", "Shape", "Ok", "Tagged", "Plain", "N"]
+        );
+        assert_eq!(
+            names(&ir, "Classes"),
+            ["Ball", "Round", "Shape", "Many", "Plain"]
+        );
+        // Neither a subclass nor a test of properties narrows the other.
+        assert_eq!(names(&ir, "Apart"), ["Round", "Square"]);
+        // Every alternative has to pass the other test: `Either` narrows
+        // `Shape` alone, and `Ball` narrows both.
+        assert_eq!(names(&ir, "Alts"), ["Ok", "Ball", "Either", "Shape"]);
+    }
+
+    #[test]
+    fn nested_enums_are_ordered_by_the_arms_they_test() {
+        let (ir, warnings) = ordered(
+            "class Zoned {}\nclass Day {}\ninterface ZonedFields {}\ninterface DayFields {}\n\
+             enum Named { Zoned(Zoned); Str(str); }\n\
+             enum Fields { ZonedFields(ZonedFields); }\n\
+             enum DayLike { Day(Day); DayFields(DayFields); }\n\
+             enum ZonedLike { Zoned(Zoned); ZonedFields(ZonedFields); }\n\
+             enum OneWay { Fields(Fields); Named(Named); }\n\
+             enum Both { ZonedLike(ZonedLike); DayLike(DayLike); }",
+        );
+        // The enum holding a class is listed ahead of the one whose
+        // interface would take it.
+        assert_eq!(names(&ir, "OneWay"), ["Named", "Fields"]);
+        // Each holds an interface that takes the other's class, so they
+        // stay as written.
+        assert_eq!(names(&ir, "Both"), ["ZonedLike", "DayLike"]);
+        assert_eq!(
+            warnings,
+            ["`Both`: arm `ZonedLike` is tested before `DayLike` and takes values that are its, and no order reads both"]
+        );
+    }
+}

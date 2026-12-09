@@ -184,10 +184,9 @@ pub struct Glue<'a, 'b> {
 }
 
 /// An arm `enum_lower` tests: the arm of each enum on the way down to a
-/// nested enum's arm, and that arm's place in its tier.
+/// nested enum's arm.
 struct Leaf {
     route: Vec<usize>,
-    rank: u8,
 }
 
 #[derive(Clone, Copy)]
@@ -1904,48 +1903,27 @@ impl<'a, 'b> Glue<'a, 'b> {
         }
     }
 
-    /// The arms `e` tests, in order, with each nested enum's arms in place
-    /// of the arm holding it: within each tier (own arms, then base arms),
-    /// by kind and then in order, as if flattened; the `@fallback` last
-    /// (§8). An enum already being expanded stays one arm.
+    /// The arms `e` tests, in order (§8): as declared, own arms then base
+    /// arms and the `@fallback` last, with each nested enum's arms in place
+    /// of the arm holding it. An enum already being expanded stays one arm.
     fn leaves(&self, e: &EnumLayout, stack: &mut Vec<String>) -> Result<Vec<Leaf>> {
         let Some(flat) = self.flat_of(e)? else {
-            return Ok((0..e.arms.len())
-                .map(|i| Leaf {
-                    route: vec![i],
-                    rank: 0,
-                })
-                .collect());
+            return Ok((0..e.arms.len()).map(|i| Leaf { route: vec![i] }).collect());
         };
-        let d = &flat.discrimination;
-        let fallback = d.last().copied().filter(|&i| e.arms[i].fallback);
-        let end = d.len() - usize::from(fallback.is_some());
         stack.push(e.id());
         let mut out = Vec::new();
-        for tier in [&d[..flat.own_tier], &d[flat.own_tier..end]] {
-            let mut ls = Vec::new();
-            for &i in tier {
-                match Self::nested(&e.arms[i]) {
-                    Some(n) if !stack.contains(&n.id()) => {
-                        for mut l in self.leaves(n, stack)? {
-                            l.route.insert(0, i);
-                            ls.push(l);
-                        }
+        for &i in &flat.discrimination {
+            match Self::nested(&e.arms[i]) {
+                Some(n) if !stack.contains(&n.id()) => {
+                    for mut l in self.leaves(n, stack)? {
+                        l.route.insert(0, i);
+                        out.push(l);
                     }
-                    _ => ls.push(Leaf {
-                        route: vec![i],
-                        rank: flat.ranks[i],
-                    }),
                 }
+                _ => out.push(Leaf { route: vec![i] }),
             }
-            ls.sort_by_key(|l| l.rank);
-            out.extend(ls);
         }
         stack.pop();
-        out.extend(fallback.map(|i| Leaf {
-            route: vec![i],
-            rank: u8::MAX,
-        }));
         Ok(out)
     }
 
@@ -2276,22 +2254,17 @@ impl<'a, 'b> Glue<'a, 'b> {
         (x, &x.arms[*last])
     }
 
-    /// The body of a helper dispatching `v` to its arm of `e` (§8):
-    /// literals are tested before any other arm, and the `@fallback`
-    /// takes what's left. `arm` writes the conversion of the arm a route
-    /// ends at, and gives what the helper returns for it.
+    /// The body of a helper dispatching `v` to its arm of `e` (§8): the
+    /// first arm whose test passes, in order, and the `@fallback` takes
+    /// what's left. `arm` writes the conversion of the arm a route ends
+    /// at, and gives what the helper returns for it.
     fn enum_dispatch(
         &mut self,
         e: &EnumLayout,
         mut arm: impl FnMut(&mut Self, &mut Body, &[usize]) -> Result<String>,
     ) -> Result<Body> {
         let mut b = Body::default();
-        let leaves = self.leaves(e, &mut Vec::new())?;
-        let (lits, rest): (Vec<&Leaf>, Vec<&Leaf>) = leaves.iter().partition(|l| {
-            let a = Self::leaf(e, &l.route).1;
-            a.js.iter().any(|j| matches!(j, JsEntry::Literal(_)))
-        });
-        for l in lits.into_iter().chain(rest) {
+        for l in &self.leaves(e, &mut Vec::new())? {
             let (x, a) = Self::leaf(e, &l.route);
             let test = if a.fallback {
                 None
