@@ -108,6 +108,9 @@ pub struct GenerateOptions {
     /// A module that is fully covered by `--external` is always
     /// suppressed from emission regardless of its presence here.
     roots: Vec<Root>,
+
+    /// Names exported by the library whose bindings expose the JS value.
+    import_values: Vec<String>,
 }
 
 impl GenerateOptions {
@@ -158,6 +161,12 @@ impl GenerateOptions {
     /// Select the roots emitted as public Rust code.
     pub fn roots(mut self, roots: Vec<Root>) -> Self {
         self.roots = roots;
+        self
+    }
+
+    /// Bind these selected exports of the library as JavaScript values.
+    pub fn import_values(mut self, exports: Vec<String>) -> Self {
+        self.import_values = exports;
         self
     }
 }
@@ -354,6 +363,19 @@ pub fn generate_from_ir(
         diagnostics: RefCell::default(),
     };
     let mut gen = gen;
+    if !options.import_values.is_empty() {
+        let library = lib_name.ok_or_else(|| anyhow::anyhow!("--import-value requires --lib-name"))?;
+        let exports = gen.surface.values();
+        for name in &options.import_values {
+            if !exports.iter().any(|location| {
+                location.module.as_deref() == Some(library)
+                    && location.path.len() == 1
+                    && gen.surface.exported_as(location).contains(name)
+            }) {
+                anyhow::bail!("--import-value {name}: no selected value export of {library}");
+            }
+        }
+    }
     gen.names = scopes::Names::build(&gen, &ir.items);
     let mut literals = Default::default();
     aliases::bound_elements(
@@ -433,6 +455,32 @@ pub(crate) fn warnings(ir: &str, options: &GenerateOptions) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn imports_a_selected_component_as_a_value() {
+        let ir = ts_gen_abi::text::parse(
+            r#"ir 1;
+            module "layout" {
+              interface SideNavProps { get label(): str; }
+              SideNav(props: SideNavProps): Any;
+              useToggle(): Any;
+              export { SideNav, useToggle };
+            }"#,
+        )
+        .unwrap();
+        let options = GenerateOptions::new()
+            .roots(vec![Root::Module("layout".into())])
+            .import_values(vec!["SideNav".into()]);
+        let (source, _) = generate_from_ir(ir.clone(), Some("layout"), |_| {}, &options).unwrap();
+        assert!(source.contains("pub static side_nav: JsValue;"), "{source}");
+        assert!(source.contains("pub type SideNavProps;"), "{source}");
+        assert!(source.contains("pub fn use_toggle("), "{source}");
+        assert!(!source.contains("pub fn side_nav("), "{source}");
+
+        let missing = options.import_values(vec!["SideNavProps".into()]);
+        let error = generate_from_ir(ir, Some("layout"), |_| {}, &missing).unwrap_err();
+        assert!(error.to_string().contains("no selected value export"));
+    }
 
     fn mono() -> GenerateOptions {
         GenerateOptions::new()
