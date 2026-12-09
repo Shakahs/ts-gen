@@ -1353,9 +1353,8 @@ impl<'g> Eval<'g> {
             // stays as written.
             let mut members = Vec::new();
             for m in self.alias_members(&values, dest, place, 0) {
-                let kept = self.utilities.get(&m.format_ts());
-                match kept.and_then(|k| k.iter().find(|(s, _)| *s == scope)) {
-                    Some((_, kept)) => members.extend(union_members(kept)),
+                match self.kept(&m, scope) {
+                    Some(kept) => members.extend(union_members(&kept)),
                     None => members.push(m),
                 }
             }
@@ -1906,9 +1905,18 @@ impl<'g> Eval<'g> {
         }
     }
 
+    /// The union an `Exclude` or `Extract` written in `scope` keeps of an
+    /// alias, where the utility stays as written.
+    fn kept(&self, ty: &TypeRef, scope: ScopeId) -> Option<TypeRef> {
+        let written = self.utilities.get(&ty.format_ts())?;
+        let (_, kept) = written.iter().find(|(s, _)| *s == scope)?;
+        Some(kept.clone())
+    }
+
     /// The members of the union `ty`, through plain aliases of unions that
     /// aren't string literals alone (`Exclude<Filter, string[]>` filters
-    /// `Filter`'s members).
+    /// `Filter`'s members), aliases of those, and what a utility keeps of
+    /// one.
     fn alias_members(
         &mut self,
         ty: &TypeRef,
@@ -1941,7 +1949,10 @@ impl<'g> Eval<'g> {
                 _ => None,
             };
             let inner = target
-                .and_then(|(t, at)| self.eval(&t, at, &Env::default(), scope, "", place))
+                .and_then(|(t, at)| {
+                    let t = self.eval(&t, at, &Env::default(), scope, "", place)?;
+                    Some(self.kept(&t, at).unwrap_or(t))
+                })
                 .map(|t| self.alias_members(&t, scope, place, depth + 1));
             match inner {
                 // An alias of an alias reads as the union it reaches, and

@@ -9,6 +9,8 @@ typealias MaybeUndef = Signal?
 
 typealias MaybeBoth = Signal?
 
+typealias KeptSignal = Signal?
+
 external interface Init : JsAny
 
 var Init.signal: Signal?
@@ -176,6 +178,8 @@ var Props.generic: Signal?
         fixtures.nullability.flat.Props_set_generic_Signal(this, value)
     }
 
+external interface Other : JsAny
+
 external interface Record<V : JsAny?> : JsAny
 
 fun <V : JsAny?> Record<V>.at(key: String): V? {
@@ -283,6 +287,10 @@ fun some(a: Signal, b: Signal, c: Signal, d: Signal): Signal {
     return r0!!.unsafeCast<Signal>()
 }
 
+fun kept(a: Signal, b: Signal, c: Signal) {
+    try { fixtures.nullability.flat.kept_Signal_Signal_Signal(a, b, c) } catch (e: kotlin.js.JsException) { throw raiseErr(e) }
+}
+
 fun absent() {
     try { fixtures.nullability.flat.absent() } catch (e: kotlin.js.JsException) { throw raiseErr(e) }
 }
@@ -297,6 +305,14 @@ fun absentAfter(x: String) {
 
 fun absentLead(x: String) {
     try { fixtures.nullability.flat.absentLead_str(x.toJsString()) } catch (e: kotlin.js.JsException) { throw raiseErr(e) }
+}
+
+fun absentRest() {
+    try { fixtures.nullability.flat.absentRest() } catch (e: kotlin.js.JsException) { throw raiseErr(e) }
+}
+
+fun absentRest(vararg xs: String) {
+    try { fixtures.nullability.flat.absentRest_arr_str(xs.toList().map { it.toJsString() }.toJsArray()) } catch (e: kotlin.js.JsException) { throw raiseErr(e) }
 }
 
 /** A `future<str!>` that runs `block` as a task and settles with its outcome. */

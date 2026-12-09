@@ -71,9 +71,19 @@ declare function some(
   c: NonNullable<MaybeBoth>,
   d: NonNullable<MaybeSignal | undefined>,
 ): NonNullable<MaybeSignal>;
+// So are those an `Exclude` keeps of one, written out or behind an alias.
+declare class Other {}
+type SignalOrOther = Signal | Other | null;
+type KeptSignal = Exclude<SignalOrOther, Other>;
+declare function kept(
+  a: NonNullable<Exclude<SignalOrOther, Other>>,
+  b: NonNullable<KeptSignal>,
+  c: Exclude<KeptSignal, null>,
+): void;
 // A trailing parameter that admits only `undefined` has no value arm, so
 // it is only ever omitted. Before another argument it is passed.
 declare function absent(a: undefined): void;
 declare function absentVoid(a: void): void;
 declare function absentAfter(x: string, a: undefined): void;
 declare function absentLead(a: undefined, x: string): void;
+declare function absentRest(a: undefined, ...xs: string[]): void;

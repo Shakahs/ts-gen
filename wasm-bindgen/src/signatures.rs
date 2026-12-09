@@ -1558,13 +1558,6 @@ fn expand_single_overload(
         }
     }
 
-    // An omittable parameter that admits only `undefined` has no value to
-    // give, so ending a call with it is the call that omits it.
-    sigs.retain(|sig| {
-        !sig.last()
-            .is_some_and(|p| omittable[sig.len() - 1] && only_undefined(&p.type_ref))
-    });
-
     // A rest argument follows every fixed one, so it rides only on the
     // full signatures: omitting a parameter before it would shift it, so
     // there it is passed as `undefined`.
@@ -1582,6 +1575,13 @@ fn expand_single_overload(
             });
         }
     }
+
+    // An omittable parameter that admits only `undefined` has no value to
+    // give, so ending a call with it is the call that omits it.
+    sigs.retain(|sig| {
+        !sig.last()
+            .is_some_and(|p| !p.variadic && omittable[sig.len() - 1] && only_undefined(&p.type_ref))
+    });
 
     sigs
 }

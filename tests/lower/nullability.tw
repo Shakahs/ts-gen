@@ -1,3 +1,4 @@
+// `type SignalOrOther`: `Signal | Other | null` takes the enum `SignalOrOther`, which no use declares, so the alias is not lowered
 ir 1;
 
 interface Init {
@@ -74,11 +75,18 @@ interface Props {
 }
 
 some(a: Signal, b: Signal, c: Signal, d: Signal): Signal throws;
+
+class Other {}
+
+kept(a: Signal, b: Signal, c: Signal) throws;
 absent() throws;
 absentVoid() throws;
 absentAfter(x: str) throws;
 @js(args = (undefined, x))
 absentLead(x: str) throws;
+absentRest() throws;
+@js(args = (undefined, ...xs))
+absentRest(xs: arr<str>) throws;
 
 type MaybeSignal = Signal!;
 
@@ -87,6 +95,8 @@ type Maybe<T> = T!;
 type MaybeUndef = Signal?;
 
 type MaybeBoth = Signal?;
+
+type KeptSignal = Signal!;
 
 interface Record<V> {
   @js(index)
