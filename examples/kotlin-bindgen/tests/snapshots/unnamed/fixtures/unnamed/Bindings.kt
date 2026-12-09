@@ -184,8 +184,8 @@ fun dispatch(event: CloseEventOrEventOrMessageEvent): CloseEventOrMessageEvent {
 }
 
 fun dispatch(event: CloseEvent): CloseEventOrMessageEvent = dispatch(CloseEventOrEventOrMessageEvent.CloseEvent(event))
-fun dispatch(event: Event): CloseEventOrMessageEvent = dispatch(CloseEventOrEventOrMessageEvent.Event(event))
 fun dispatch(event: MessageEvent): CloseEventOrMessageEvent = dispatch(CloseEventOrEventOrMessageEvent.MessageEvent(event))
+fun dispatch(event: Event): CloseEventOrMessageEvent = dispatch(CloseEventOrEventOrMessageEvent.Event(event))
 
 fun <T : JsAny?> pick(x: T): T {
     val r0 = try { fixtures.unnamed.flat.pick_T(x) } catch (e: kotlin.js.JsException) { throw raiseErr(e) }
@@ -280,8 +280,8 @@ fun decodeCreateElementKind(arm: Int, s0: JsAny?): CreateElementKind? = when (ar
 
 sealed interface CloseEventOrEventOrMessageEvent {
     data class CloseEvent(val value: fixtures.unnamed.CloseEvent) : CloseEventOrEventOrMessageEvent
-    data class Event(val value: fixtures.unnamed.Event) : CloseEventOrEventOrMessageEvent
     data class MessageEvent(val value: fixtures.unnamed.MessageEvent) : CloseEventOrEventOrMessageEvent
+    data class Event(val value: fixtures.unnamed.Event) : CloseEventOrEventOrMessageEvent
 }
 
 class CloseEventOrEventOrMessageEventWire(val arm: Int, val s0: JsAny?)
@@ -289,15 +289,15 @@ class CloseEventOrEventOrMessageEventWire(val arm: Int, val s0: JsAny?)
 fun encodeCloseEventOrEventOrMessageEvent(v: CloseEventOrEventOrMessageEvent?): CloseEventOrEventOrMessageEventWire = when (v) {
     null -> CloseEventOrEventOrMessageEventWire(0, null)
     is CloseEventOrEventOrMessageEvent.CloseEvent -> CloseEventOrEventOrMessageEventWire(1, v.value)
-    is CloseEventOrEventOrMessageEvent.Event -> CloseEventOrEventOrMessageEventWire(2, v.value)
-    is CloseEventOrEventOrMessageEvent.MessageEvent -> CloseEventOrEventOrMessageEventWire(3, v.value)
+    is CloseEventOrEventOrMessageEvent.MessageEvent -> CloseEventOrEventOrMessageEventWire(2, v.value)
+    is CloseEventOrEventOrMessageEvent.Event -> CloseEventOrEventOrMessageEventWire(3, v.value)
 }
 
 fun decodeCloseEventOrEventOrMessageEvent(arm: Int, s0: JsAny?): CloseEventOrEventOrMessageEvent? = when (arm) {
     0 -> null
     1 -> CloseEventOrEventOrMessageEvent.CloseEvent(s0!!.unsafeCast<CloseEvent>())
-    2 -> CloseEventOrEventOrMessageEvent.Event(s0!!.unsafeCast<Event>())
-    3 -> CloseEventOrEventOrMessageEvent.MessageEvent(s0!!.unsafeCast<MessageEvent>())
+    2 -> CloseEventOrEventOrMessageEvent.MessageEvent(s0!!.unsafeCast<MessageEvent>())
+    3 -> CloseEventOrEventOrMessageEvent.Event(s0!!.unsafeCast<Event>())
     else -> throw IllegalStateException("CloseEventOrEventOrMessageEvent: arm $arm")
 }
 

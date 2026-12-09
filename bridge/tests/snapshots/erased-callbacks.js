@@ -788,17 +788,17 @@ function $h5(env) {
 }
 
 function $h7(v, cx) {
+  if ($isThenable(v)) {
+    const t1 = $future(v);
+    return [1, t1, 0];
+  }
   if (typeof v === "function") {
-    const t1 = $fn(v, "fn(TailStream.TailEvent<TailStream.EventType>)->future<unit>?");
-    return [1, 1, t1];
+    const t2 = $fn(v, "fn(TailStream.TailEvent<TailStream.EventType>)->future<unit>?");
+    return [2, t2, 1];
   }
   if ($isObject(v)) {
-    const t2 = $some(v, "TailStream.TailEventHandlerObject");
-    return [1, 2, t2];
-  }
-  if ($isThenable(v)) {
-    const t3 = $future(v);
-    return [2, 0, t3];
+    const t3 = $some(v, "TailStream.TailEventHandlerObject");
+    return [2, t3, 2];
   }
   $fail("TailEventHandlerTypeOrFuture", v);
 }
@@ -1012,8 +1012,8 @@ function $f7(w0_0, w1_0) {
   const t4 = t1[2];
   const ra = $ret();
   ra.i32[0] = t2;
-  ra.i32[2] = t3;
-  return t4;
+  ra.i32[2] = t4;
+  return t3;
 }
 
 // ("tw:js/global", "Server#serve(fn(Request,Env)->f64)")

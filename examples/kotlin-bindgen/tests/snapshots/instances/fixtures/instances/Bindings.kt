@@ -347,22 +347,22 @@ fun decodeOkOrFatal(arm: Int, s0: JsAny?): OkOrFatal? = when (arm) {
 }
 
 sealed interface ShapeOrSquare {
-    data class Shape(val value: fixtures.instances.Shape) : ShapeOrSquare
     data class Square(val value: fixtures.instances.Square) : ShapeOrSquare
+    data class Shape(val value: fixtures.instances.Shape) : ShapeOrSquare
 }
 
 class ShapeOrSquareWire(val arm: Int, val s0: JsAny?)
 
 fun encodeShapeOrSquare(v: ShapeOrSquare?): ShapeOrSquareWire = when (v) {
     null -> ShapeOrSquareWire(0, null)
-    is ShapeOrSquare.Shape -> ShapeOrSquareWire(1, v.value)
-    is ShapeOrSquare.Square -> ShapeOrSquareWire(2, v.value)
+    is ShapeOrSquare.Square -> ShapeOrSquareWire(1, v.value)
+    is ShapeOrSquare.Shape -> ShapeOrSquareWire(2, v.value)
 }
 
 fun decodeShapeOrSquare(arm: Int, s0: JsAny?): ShapeOrSquare? = when (arm) {
     0 -> null
-    1 -> ShapeOrSquare.Shape(s0!!.unsafeCast<Shape>())
-    2 -> ShapeOrSquare.Square(s0!!.unsafeCast<Square>())
+    1 -> ShapeOrSquare.Square(s0!!.unsafeCast<Square>())
+    2 -> ShapeOrSquare.Shape(s0!!.unsafeCast<Shape>())
     else -> throw IllegalStateException("ShapeOrSquare: arm $arm")
 }
 
