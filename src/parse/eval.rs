@@ -1344,11 +1344,32 @@ impl<'g> Eval<'g> {
         }
         let subject = self.eval(first, scope, env, dest, hint, place)?;
         if utility == Utility::NonNullable {
-            // `T & {}`: `unknown` narrows to the empty object type.
-            return Some(match subject.split_empties() {
+            let values = match subject.split_empties() {
                 Some((values, _)) => values,
-                None if subject == TypeRef::Unknown => TypeRef::Object,
                 None => subject,
+            };
+            // The empties of an alias, or of what an `Exclude` keeps of
+            // one, are removed as its union's are, and one that holds none
+            // stays as written.
+            let mut members = Vec::new();
+            for m in self.alias_members(&values, dest, place, 0) {
+                let kept = self.utilities.get(&m.format_ts());
+                match kept.and_then(|k| k.iter().find(|(s, _)| *s == scope)) {
+                    Some((_, kept)) => members.extend(union_members(kept)),
+                    None => members.push(m),
+                }
+            }
+            let kept: Vec<_> = members
+                .iter()
+                .filter(|m| !matches!(m, TypeRef::Null | TypeRef::Undefined))
+                .cloned()
+                .collect();
+            return Some(match kept.len() {
+                0 if !members.is_empty() => TypeRef::Never,
+                n if n < members.len() => TypeRef::union(kept),
+                // `T & {}`: `unknown` narrows to the empty object type.
+                _ if values == TypeRef::Unknown => TypeRef::Object,
+                _ => values,
             });
         }
         let test = self.eval(args.get(1)?, scope, env, dest, hint, place)?;
@@ -1907,7 +1928,10 @@ impl<'g> Eval<'g> {
                     .and_then(|id| match &*self.evaluated(id) {
                         TypeKind::TypeAlias(a)
                             if a.type_params.is_empty()
-                                && matches!(a.target, TypeRef::Union(_)) =>
+                                && matches!(
+                                    &a.target,
+                                    TypeRef::Union(_) | TypeRef::Reference { .. }
+                                ) =>
                         {
                             Some((a.target.clone(), a.body_scope))
                         }
@@ -1916,9 +1940,14 @@ impl<'g> Eval<'g> {
                     .filter(|_| self.string_literals(&member, scope).is_none()),
                 _ => None,
             };
-            match target.and_then(|(t, at)| self.eval(&t, at, &Env::default(), scope, "", place)) {
-                Some(t) => out.extend(self.alias_members(&t, scope, place, depth + 1)),
-                None => out.push(member),
+            let inner = target
+                .and_then(|(t, at)| self.eval(&t, at, &Env::default(), scope, "", place))
+                .map(|t| self.alias_members(&t, scope, place, depth + 1));
+            match inner {
+                // An alias of an alias reads as the union it reaches, and
+                // one that reaches none stays the alias.
+                Some(inner) if inner.len() > 1 => out.extend(inner),
+                _ => out.push(member),
             }
         }
         out

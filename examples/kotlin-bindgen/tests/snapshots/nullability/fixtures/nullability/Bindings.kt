@@ -5,6 +5,10 @@ package fixtures.nullability
 
 typealias MaybeSignal = Signal?
 
+typealias MaybeUndef = Signal?
+
+typealias MaybeBoth = Signal?
+
 external interface Init : JsAny
 
 var Init.signal: Signal?
@@ -272,6 +276,27 @@ fun listen(cb: (String?, JsAny?) -> Unit) {
 fun Props(): Props {
     val r0 = fixtures.nullability.flat.Props_new()
     return r0!!.unsafeCast<Props>()
+}
+
+fun some(a: Signal, b: Signal, c: Signal, d: Signal): Signal {
+    val r0 = try { fixtures.nullability.flat.some_Signal_Signal_Signal_Signal(a, b, c, d) } catch (e: kotlin.js.JsException) { throw raiseErr(e) }
+    return r0!!.unsafeCast<Signal>()
+}
+
+fun absent() {
+    try { fixtures.nullability.flat.absent() } catch (e: kotlin.js.JsException) { throw raiseErr(e) }
+}
+
+fun absentVoid() {
+    try { fixtures.nullability.flat.absentVoid() } catch (e: kotlin.js.JsException) { throw raiseErr(e) }
+}
+
+fun absentAfter(x: String) {
+    try { fixtures.nullability.flat.absentAfter_str(x.toJsString()) } catch (e: kotlin.js.JsException) { throw raiseErr(e) }
+}
+
+fun absentLead(x: String) {
+    try { fixtures.nullability.flat.absentLead_str(x.toJsString()) } catch (e: kotlin.js.JsException) { throw raiseErr(e) }
 }
 
 /** A `future<str!>` that runs `block` as a task and settles with its outcome. */

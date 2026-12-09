@@ -97,6 +97,18 @@ enum Index {
   Index(u32);
   Num(f64);
 }
+enum BigOrNum {
+  Big(i64);
+  Num(u16);
+}
+enum BigOrAny {
+  Big(u64);
+  @fallback Other(Any);
+}
+enum FlagsOrName {
+  Flags(Flags);
+  Name(str);
+}
 
 class Probe {
   method(v: Method): Method;
@@ -122,4 +134,7 @@ class Probe {
   sized(): Sized;
   count(): Count;
   index(): Index;
+  bigOrNum(v: BigOrNum): BigOrNum;
+  bigOrAny(): BigOrAny;
+  flagsOrName(v: FlagsOrName): FlagsOrName;
 }

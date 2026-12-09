@@ -73,9 +73,20 @@ interface Props {
   set generic(value: Signal!);
 }
 
+some(a: Signal, b: Signal, c: Signal, d: Signal): Signal throws;
+absent() throws;
+absentVoid() throws;
+absentAfter(x: str) throws;
+@js(args = (undefined, x))
+absentLead(x: str) throws;
+
 type MaybeSignal = Signal!;
 
 type Maybe<T> = T!;
+
+type MaybeUndef = Signal?;
+
+type MaybeBoth = Signal?;
 
 interface Record<V> {
   @js(index)

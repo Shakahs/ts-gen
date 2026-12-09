@@ -251,6 +251,26 @@ external fun Props_set_generic_Signal(p0: JsAny?, p1: JsAny?)
 @JsFun("(p0) => { throw new Error('ts-gen: unlinked import') }")
 external fun Props_get_generic(p0: JsAny?): JsAny?
 
+/** tw:js/global some(Signal,Signal,Signal,Signal) */
+@JsFun("(p0, p1, p2, p3) => { throw new Error('ts-gen: unlinked import') }")
+external fun some_Signal_Signal_Signal_Signal(p0: JsAny?, p1: JsAny?, p2: JsAny?, p3: JsAny?): JsAny?
+
+/** tw:js/global absent() */
+@JsFun("() => { throw new Error('ts-gen: unlinked import') }")
+external fun absent()
+
+/** tw:js/global absentVoid() */
+@JsFun("() => { throw new Error('ts-gen: unlinked import') }")
+external fun absentVoid()
+
+/** tw:js/global absentAfter(str) */
+@JsFun("(p0) => { throw new Error('ts-gen: unlinked import') }")
+external fun absentAfter_str(p0: JsAny?)
+
+/** tw:js/global absentLead(str) */
+@JsFun("(p0) => { throw new Error('ts-gen: unlinked import') }")
+external fun absentLead_str(p0: JsAny?)
+
 /** tw:js/global Record#at(str) */
 @JsFun("(p0, p1) => { throw new Error('ts-gen: unlinked import') }")
 external fun Record_at_str(p0: JsAny?, p1: JsAny?): JsAny?

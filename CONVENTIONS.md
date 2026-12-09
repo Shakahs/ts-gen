@@ -214,7 +214,9 @@ setter keeps its `null` arm in either mode, as below.
   follows the omission chain: a parameter is trailing when every
   parameter after it can be omitted too. An omittable parameter drops
   `undefined` from its value arms, which take the plain type; one that
-  cannot be omitted keeps `Option<T>`.
+  cannot be omitted keeps `Option<T>`. A trailing parameter that admits
+  only `undefined` (`a: undefined`, `a: void`) is left no arm, so it is
+  only ever omitted: `f(a: undefined)` gives `f()` alone.
 * An omitted parameter is only expressible at the end of a call. Where
   an omittable parameter is followed by another argument in the same
   variant (a value, or the `null` of a later parameter's `null` arm; a
@@ -5827,6 +5829,10 @@ pub type Sized_;           // size? (`Sized` is in the prelude)
   spellings have the same words are numbered: `Exclude<"b.c" | "d" | "e",
   "e">` is `ExcludeBCOrDOrEE` and `Exclude<"b-c" | "d" | "e", "e">` is
   `ExcludeBCOrDOrEE2`.
+* **`NonNullable` removes the empties an alias holds.** With `type Maybe
+  = Options | null`, `NonNullable<Maybe>` is `Options`, as
+  `NonNullable<Options | null>` and `Exclude<Maybe, null>` are. An alias
+  that holds no empty stays the alias.
 * **An argument filling the alias's role replaces it.** A one-argument
   alias name is read as its first PascalCase word, the head, then the
   role its argument plays. When the role's last word is also a word of

@@ -90,6 +90,7 @@ interface Scored {
 }
 
 scored(s: PartialScored) throws;
+filtered(): arr<PartialD> throws;
 
 interface PartialD {
   @js(object)
@@ -181,3 +182,7 @@ type S = fn() -> PartialD;
 type AiImageClassificationOutput = arr<AiImageClassificationOutputItem>;
 
 type AiObjectDetectionOutput = arr<AiObjectDetectionOutputItem>;
+
+type Filtered = arr<PartialD>;
+
+type Kept = arr<PartialD>;

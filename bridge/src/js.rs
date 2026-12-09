@@ -343,6 +343,19 @@ fn lower_scalar(s: Scalar, v: &str, m: Mode) -> String {
     }
 }
 
+/// The `typeof` test of a scalar. An `i64` or `u64` value may be a number
+/// (§10), which as an arm's test it leaves to a later arm (§8).
+fn scalar_test(s: Scalar, v: &str, arm: bool) -> String {
+    match s {
+        Scalar::Bool => format!("typeof {v} === \"boolean\""),
+        Scalar::I64 | Scalar::U64 if arm => format!("typeof {v} === \"bigint\""),
+        Scalar::I64 | Scalar::U64 => {
+            format!("(typeof {v} === \"bigint\" || typeof {v} === \"number\")")
+        }
+        _ => format!("typeof {v} === \"number\""),
+    }
+}
+
 /// The JS literal of a niche on its wire type.
 fn niche(s: Scalar, n: i64) -> String {
     match scalar_jv(s) {
@@ -2011,13 +2024,7 @@ impl<'a, 'b> Glue<'a, 'b> {
 
     fn test_as(&mut self, r: &Repr, v: &str, arm: bool) -> Result<String> {
         let base = match &r.kind {
-            Kind::Scalar(Scalar::Bool) | Kind::NullScalar(Scalar::Bool, _) => {
-                format!("typeof {v} === \"boolean\"")
-            }
-            Kind::Scalar(s) | Kind::NullScalar(s, _) if matches!(s, Scalar::I64 | Scalar::U64) => {
-                format!("(typeof {v} === \"bigint\" || typeof {v} === \"number\")")
-            }
-            Kind::Scalar(_) | Kind::NullScalar(..) => format!("typeof {v} === \"number\""),
+            Kind::Scalar(s) | Kind::NullScalar(s, _) => scalar_test(*s, v, arm),
             Kind::Str { .. } => format!("typeof {v} === \"string\""),
             // A `unit` value is ignored, not checked (§3).
             Kind::Unit => "true".into(),
@@ -2053,10 +2060,15 @@ impl<'a, 'b> Glue<'a, 'b> {
                 Host::Box(inner) => self.test_as(inner, v, arm)?,
                 Host::Future { .. } => format!("$isThenable({v})"),
             },
-            Kind::Enum { layout, .. } => {
-                let t = self.enum_test(layout)?;
-                format!("{t}({v})")
-            }
+            Kind::Enum { layout, .. } => match layout.shape {
+                // A carrier enum is an open set, so no arm of its own
+                // tests it (§8).
+                Shape::Carrier(c) => scalar_test(c, v, arm),
+                _ => {
+                    let t = self.enum_test(layout)?;
+                    format!("{t}({v})")
+                }
+            },
             Kind::Handle { class, .. } => {
                 let reg = self.class_handles()?;
                 let c = self.class_var(class)?;

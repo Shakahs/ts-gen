@@ -8,7 +8,7 @@ class Probe {
     this.next = undefined;
   }
 }
-for (const m of ["method", "optMethod", "mode", "flags", "optFlags", "small", "body", "optBody", "data", "value", "strict", "maybe", "pick", "wide", "tri", "either", "sized", "count", "index", "arg", "unit", "time", "gapped"]) {
+for (const m of ["method", "optMethod", "mode", "flags", "optFlags", "small", "body", "optBody", "data", "value", "strict", "maybe", "pick", "wide", "tri", "either", "sized", "count", "index", "bigOrNum", "bigOrAny", "flagsOrName", "arg", "unit", "time", "gapped"]) {
   Probe.prototype[m] = function (v) {
     this.seen.push(v);
     return this.next;
@@ -233,5 +233,27 @@ assert.deepEqual(call("Probe#count()", 7), [1, 7, 0]);
 assert.deepEqual(call("Probe#count()", 1.5), [1, 1.5, 0]);
 assert.deepEqual(call("Probe#index()", 7), [1, 7, 0]);
 L.throwsType(() => call("Probe#index()", 1.5), /u32/);
+
+// An `i64` or `u64` arm takes a bigint alone, so a number is a later
+// arm's, or the fallback's.
+assert.deepEqual(call("Probe#bigOrNum(BigOrNum)", 1, 2, 0n, 7), [2, 0n, 1]);
+assert.equal(seen(), 7);
+assert.deepEqual(call("Probe#bigOrNum(BigOrNum)", 1n, 1, -7n, 0), [1, 1n, 0]);
+assert.equal(seen(), -7n);
+L.throwsType(() => call("Probe#bigOrNum(BigOrNum)", 65536, 1, 0n, 0), /u16/);
+assert.deepEqual(call("Probe#bigOrAny()", 1.5), [-1, 0n, 1.5]);
+assert.deepEqual(call("Probe#bigOrAny()", 1), [-1, 0n, 1]);
+assert.deepEqual(call("Probe#bigOrAny()", 5n), [1, 5n, null]);
+
+// A carrier enum arm takes every number, and its carrier validates it.
+assert.deepEqual(call("Probe#flagsOrName(FlagsOrName)", 1, 1, 6, 0), [1, 1, 0]);
+assert.equal(seen(), 6);
+L.balanced(() => {
+  const [arm, ptr, len] = call("Probe#flagsOrName(FlagsOrName)", "n", 1, 0, 0);
+  assert.equal(arm, 2);
+  assert.equal(L.takeStr(ptr, len), "n");
+});
+L.throwsType(() => call("Probe#flagsOrName(FlagsOrName)", -1, 1, 0, 0), /u32/);
+L.throwsType(() => call("Probe#flagsOrName(FlagsOrName)", true, 1, 0, 0), /FlagsOrName/);
 
 console.log("ok");

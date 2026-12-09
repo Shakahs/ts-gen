@@ -52,6 +52,15 @@ function $i64(v) {
   $fail("i64", v);
 }
 
+function $u64(v) {
+  if (typeof v === "bigint") {
+    if (BigInt.asUintN(64, v) === v) return v;
+  } else if (typeof v === "number" && Number.isInteger(v) && v >= 0 && v < 2 ** 64) {
+    return BigInt(v);
+  }
+  $fail("u64", v);
+}
+
 function $str(v) {
   if (typeof v !== "string") $fail("str", v);
   return v;
@@ -755,7 +764,7 @@ function $h11(v, cx) {
     const t9 = $bool(v);
     return [2, 0, t9, 0n, 0, 0, null];
   }
-  if ((typeof v === "bigint" || typeof v === "number")) {
+  if (typeof v === "bigint") {
     const t10 = $i64(v);
     return [3, 0, 0, t10, 0, 0, null];
   }
@@ -1013,6 +1022,66 @@ function $h31(v, cx) {
     return [2, 0, t2];
   }
   $fail("Index", v);
+}
+
+function $h32(arm, s0, s1) {
+  switch (arm) {
+    case 1: {
+      return s0;
+    }
+    case 2: {
+      return (s1 & 65535);
+    }
+  }
+  throw new TypeError("an invalid `BigOrNum` arm");
+}
+
+function $h33(v, cx) {
+  if (typeof v === "bigint") {
+    const t1 = $i64(v);
+    return [1, t1, 0];
+  }
+  if (typeof v === "number") {
+    const t2 = $int(v, 0, 65535, "u16");
+    return [2, 0n, t2];
+  }
+  $fail("BigOrNum", v);
+}
+
+function $h34(v, cx) {
+  if (typeof v === "bigint") {
+    const t1 = $u64(v);
+    return [1, t1, null];
+  }
+  {
+    return [-1, 0n, v];
+  }
+}
+
+function $h35(arm, s0, s1) {
+  switch (arm) {
+    case 1: {
+      return (s0 >>> 0);
+    }
+    case 2: {
+      return $liftUtf8($L, s0, s1);
+    }
+  }
+  throw new TypeError("an invalid `FlagsOrName` arm");
+}
+
+function $h36(v, cx) {
+  if (typeof v === "number") {
+    const t1 = $int(v, 0, 4294967295, "u32");
+    return [1, t1, 0];
+  }
+  if (typeof v === "string") {
+    const t2 = $lowerUtf8($L, $str(v), cx);
+    const t3 = t2[0];
+    const t4 = t2[1];
+    return [2, t3, t4];
+  }
+  $fail("FlagsOrName", v);
 }
 
 // ("tw:js/global", "Init#get:url()")
@@ -1419,12 +1488,62 @@ function $f23(w0_0) {
   return t2;
 }
 
+// ("tw:js/global", "Probe#bigOrNum(BigOrNum)")
+function $f24(w0_0, w1_0, w1_1, w1_2) {
+  const t1 = $h32(w1_0, w1_1, w1_2);
+  const r = w0_0.bigOrNum(t1);
+  const t2 = $h33(r, null);
+  const t3 = t2[0];
+  const t4 = t2[1];
+  const t5 = t2[2];
+  const ra = $ret();
+  ra.i64[0] = t4;
+  ra.i32[2] = t5;
+  return t3;
+}
+
+// ("tw:js/global", "Probe#bigOrAny()")
+function $f25(w0_0) {
+  const r = w0_0.bigOrAny();
+  const t1 = $h34(r, null);
+  const t2 = t1[0];
+  const t3 = t1[1];
+  const t4 = t1[2];
+  const ra = $ret();
+  ra.i32[0] = t2;
+  ra.i64[1] = t3;
+  return t4;
+}
+
+// ("tw:js/global", "Probe#flagsOrName(FlagsOrName)")
+function $f26(w0_0, w1_0, w1_1, w1_2) {
+  const t1 = $h35(w1_0, w1_1, w1_2);
+  const cx = $cx;
+  const cxm = cx.n;
+  try {
+    const r = w0_0.flagsOrName(t1);
+    const t2 = $h36(r, cx);
+    const t3 = t2[0];
+    const t4 = t2[1];
+    const t5 = t2[2];
+    const ra = $ret();
+    ra.i32[0] = t4;
+    ra.i32[2] = t5;
+    return t3;
+  } catch (e) {
+    $release(cx, cxm);
+    throw e;
+  } finally {
+    cx.n = cxm;
+  }
+}
+
 export function instantiate(language, bridge, imports = {}) {
   if ($B) throw new Error("this bridge is already instantiated");
   $cls0 = $class(globalThis.ReadableStream);
   $cls1 = $class(globalThis.Request);
   $B = new WebAssembly.Instance(bridge, {
-    "tw:glue": { r0: $f0, r5: $f5, r7: $f7, r8: $f8, r9: $f9, r10: $f10, r11: $f11, r12: $f12, r15: $f15, r16: $f16, r17: $f17, r18: $f18, r19: $f19, r20: $f20, r21: $f21, r22: $f22, r23: $f23, throw_value: $throwValue },
+    "tw:glue": { r0: $f0, r5: $f5, r7: $f7, r8: $f8, r9: $f9, r10: $f10, r11: $f11, r12: $f12, r15: $f15, r16: $f16, r17: $f17, r18: $f18, r19: $f19, r20: $f20, r21: $f21, r22: $f22, r23: $f23, r24: $f24, r25: $f25, r26: $f26, throw_value: $throwValue },
   }).exports;
   $S = new $Scratch($B);
   $constants($B.ttable, 128);
@@ -1456,6 +1575,9 @@ export function instantiate(language, bridge, imports = {}) {
       "Probe#sized()": $B.f21,
       "Probe#count()": $B.f22,
       "Probe#index()": $B.f23,
+      "Probe#bigOrNum(BigOrNum)": $B.f24,
+      "Probe#bigOrAny()": $B.f25,
+      "Probe#flagsOrName(FlagsOrName)": $B.f26,
     },
   });
   $X = instance.exports;

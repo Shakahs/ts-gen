@@ -993,7 +993,7 @@ type:
 | class or interface with an `instance` | that test |
 | class | `instanceof` |
 | interface | non-null object |
-| `str`, numbers, `bool`, `i64`/`u64`, std `Symbol` | `typeof` (plus the scalar validation) |
+| `str`, numbers, `bool`, `i64`/`u64`, std `Symbol` | `typeof` (plus the scalar validation); an `i64`/`u64` arm takes a bigint only, and a carrier enum's arm its carrier's |
 | `T[]` | `instanceof` the typed-array class |
 | `buffer` | `instanceof ArrayBuffer`, or `ArrayBuffer.isView` |
 | `arr<T>`, tuples | `Array.isArray` (plus length for tuples) |

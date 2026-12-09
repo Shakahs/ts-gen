@@ -26,6 +26,15 @@ extern "C" {
     #[wasm_bindgen(catch)]
     pub fn present(value: impl ::wasm_bindgen::JsStringLike) -> Result<(), JsValue>;
 }
+#[allow(dead_code)]
+pub type MaybeOptions = Nullable<Options>;
+#[allow(dead_code)]
+pub type OptionalOptions = Nullable<Option<Options>>;
+#[wasm_bindgen(module = "type-eval", experimental_generic_mono)]
+extern "C" {
+    #[wasm_bindgen(catch, js_name = "presentAlias")]
+    pub fn present_alias(value: &Options) -> Result<Options, JsValue>;
+}
 #[wasm_bindgen(module = "type-eval", experimental_generic_mono)]
 extern "C" {
     # [wasm_bindgen (extends = Object , is_type_of = JsValue :: is_object)]

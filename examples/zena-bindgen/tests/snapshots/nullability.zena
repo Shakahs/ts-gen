@@ -645,6 +645,21 @@ declare function __leadAny3(p0: externref | null, p1: f64): void;
 @external("tw:js/global", "listen(fn(str?,Any?))", "tw, throws:err")
 declare function __listen(p0: anyref): void;
 
+@external("tw:js/global", "some(Signal,Signal,Signal,Signal)", "tw, throws:err")
+declare function __some(p0: Signal, p1: Signal, p2: Signal, p3: Signal): Signal;
+
+@external("tw:js/global", "absent()", "tw, throws:err")
+declare function __absent(): void;
+
+@external("tw:js/global", "absentVoid()", "tw, throws:err")
+declare function __absentVoid(): void;
+
+@external("tw:js/global", "absentAfter(str)", "tw, throws:err")
+declare function __absentAfter(p0: String): void;
+
+@external("tw:js/global", "absentLead(str)", "tw, throws:err")
+declare function __absentLead(p0: String): void;
+
 export function __str_null_array_out(a: FixedArray<String | null>): array<var externref | null> {
   let out = new FixedArray<externref | null>(a.length, null);
   for (var i = 0; i < a.length; i += 1) {
@@ -744,4 +759,24 @@ export function leadAnyWithAAndB(a: externref | null, b: f64): void {
 
 export function listen(cb: (a0: String | null, a1: externref | null) => void): void {
   __listen((cb as anyref));
+}
+
+export function some2(a: Signal, b: Signal, c: Signal, d: Signal): Signal {
+  return __some(a, b, c, d);
+}
+
+export function absent(): void {
+  __absent();
+}
+
+export function absentVoid(): void {
+  __absentVoid();
+}
+
+export function absentAfter(x: String): void {
+  __absentAfter(x);
+}
+
+export function absentLead(x: String): void {
+  __absentLead(x);
 }

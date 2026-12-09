@@ -40,6 +40,20 @@ extern "C" {
     #[wasm_bindgen(catch, js_name = "present")]
     pub fn try_present(value: &str) -> Result<(), JsValue>;
 }
+#[allow(dead_code)]
+pub type MaybeOptions = JsNullable<Options>;
+#[allow(dead_code)]
+pub type OptionalOptions = JsNullable<Options>;
+#[wasm_bindgen(module = "type-eval")]
+extern "C" {
+    #[wasm_bindgen(js_name = "presentAlias")]
+    pub fn present_alias(value: &Options) -> Options;
+}
+#[wasm_bindgen(module = "type-eval")]
+extern "C" {
+    #[wasm_bindgen(catch, js_name = "presentAlias")]
+    pub fn try_present_alias(value: &Options) -> Result<Options, JsValue>;
+}
 #[wasm_bindgen(module = "type-eval")]
 extern "C" {
     # [wasm_bindgen (extends = Object , is_type_of = JsValue :: is_object)]

@@ -1446,7 +1446,9 @@ fn expand_single_overload(
     let mut omittable = vec![false; non_variadic.len()];
     let mut tail = true;
     for (i, param) in non_variadic.iter().enumerate().rev() {
-        let admits_undefined = per_param_alts[i].iter().any(TypeRef::admits_undefined);
+        let admits_undefined = per_param_alts[i]
+            .iter()
+            .any(|alt| alt.admits_undefined() || only_undefined(alt));
         omittable[i] = !setter && (param.optional || (tail && admits_undefined));
         tail &= omittable[i];
         if omittable[i] || setter {
@@ -1556,6 +1558,13 @@ fn expand_single_overload(
         }
     }
 
+    // An omittable parameter that admits only `undefined` has no value to
+    // give, so ending a call with it is the call that omits it.
+    sigs.retain(|sig| {
+        !sig.last()
+            .is_some_and(|p| omittable[sig.len() - 1] && only_undefined(&p.type_ref))
+    });
+
     // A rest argument follows every fixed one, so it rides only on the
     // full signatures: omitting a parameter before it would shift it, so
     // there it is passed as `undefined`.
@@ -1575,6 +1584,11 @@ fn expand_single_overload(
     }
 
     sigs
+}
+
+/// Whether a parameter's arm holds no value but `undefined`.
+fn only_undefined(ty: &TypeRef) -> bool {
+    matches!(ty, TypeRef::Void | TypeRef::Undefined)
 }
 
 /// The arms of an omittable parameter: omission stands for `undefined`, so
