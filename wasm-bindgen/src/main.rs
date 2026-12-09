@@ -51,6 +51,11 @@ struct Cli {
     #[arg(long)]
     lib_name: Option<String>,
 
+    /// Bind named exports of the `--lib-name` module as JavaScript values.
+    /// Use this for JSX components passed to React rather than called directly.
+    #[arg(long = "import-value", num_args = 1.., requires = "lib_name")]
+    import_values: Vec<String>,
+
     /// External type mappings for imported types.
     ///
     /// Format: `LHS=RHS` where:
@@ -171,6 +176,7 @@ fn main() -> Result<()> {
         .fallible(cli.fallible)
         .promise_returns(cli.promise_returns.into())
         .experimental_generic_mono(cli.experimental_generic_mono)
+        .import_values(cli.import_values)
         .roots(roots.collect());
     if let Some(path) = &cli.error_type {
         options = options.error_type(path);

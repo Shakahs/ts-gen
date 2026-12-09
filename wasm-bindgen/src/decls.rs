@@ -4,7 +4,7 @@
 
 use proc_macro2::TokenStream;
 use quote::quote;
-use ts_gen_abi::ir::{Class, ClassKind, Decl, JsEntry, Member, MemberKind};
+use ts_gen_abi::ir::{Class, ClassKind, Decl, JsEntry, Member, MemberKind, Type};
 use ts_gen_abi::surface::Held;
 
 use crate::callables::Owner;
@@ -274,7 +274,7 @@ impl<'a> Gen<'a> {
     /// The bindings of the overload set `set` of functions of `at`, into
     /// `root`.
     pub(crate) fn functions(&self, set: &[&Member], at: &At<'_>, root: &mut Mod) {
-        let Some(m) = set.first() else {
+        let Some(&m) = set.first() else {
             return;
         };
         // A variable is read through its static, which has no setter: what
@@ -287,11 +287,27 @@ impl<'a> Gen<'a> {
         // One set of bindings for each name the module exports it under.
         for form in self.forms(m, at) {
             let module = at.module.map(Into::into);
+            let import_value = at.module.is_some()
+                && at.module == self.lib_name
+                && at.ns.is_empty()
+                && self.options.import_values.contains(&form.js);
             let key = Key::Value(module, self.js_namespace(at), form.js);
-            let once = matches!(m.kind, MemberKind::Get(_));
+            let once = import_value || matches!(m.kind, MemberKind::Get(_));
             if once && !scope.first(&key) {
                 continue;
             }
+            // A component may be a function or a React object (e.g. forwardRef).
+            // Keep its original signature in the surface so its props still emit.
+            let value = import_value.then(|| Member {
+                kind: MemberKind::Get(m.kind.name().unwrap_or_default().to_owned()),
+                params: Vec::new(),
+                tparams: Vec::new(),
+                result: Type::Any,
+                throws: None,
+                ..m.clone()
+            });
+            let value = value.as_ref().map(|value| [value]);
+            let set = value.as_ref().map_or(set, |value| value.as_slice());
             // Each binding of a function stands in a block of its own.
             let owner = Owner::Free;
             // A keyed twin follows every binding of the set.
