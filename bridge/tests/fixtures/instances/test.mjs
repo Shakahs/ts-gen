@@ -51,8 +51,8 @@ assert.deepEqual(call("thing()", red), [1, red, 0]);
 assert.deepEqual(call("thing()", sq), [2, sq, 0]);
 assert.deepEqual(call("thing()", tagged), [4, tagged, 0]);
 assert.deepEqual(call("thing()", sh), [3, sh, 0]);
-assert.deepEqual(call("thing()", plain), [5, plain, 0]);
-assert.deepEqual(call("thing()", 1.5), [6, null, 1.5]);
+assert.deepEqual(call("thing()", plain), [6, plain, 0]);
+assert.deepEqual(call("thing()", 1.5), [7, null, 1.5]);
 
 // A value of the type is checked by the same test.
 assert.equal(call("square()", sq), sq);
@@ -81,7 +81,7 @@ const ta = { tag: "a" };
 assert.equal(call("tagged()", ta), ta);
 L.throwsType(() => call("tagged()", { tag: "b" }), /TaggedAbsent/);
 L.throwsType(() => call("tagged()", null), /TaggedAbsent/);
-assert.deepEqual(call("thing()", ta), [5, ta, 0]);
+assert.deepEqual(call("thing()", ta), [6, ta, 0]);
 assert.equal(L.call("instanceof:TaggedAbsent", ta), 0);
 
 // A thrown value picks its arm by the arm's `instance`.

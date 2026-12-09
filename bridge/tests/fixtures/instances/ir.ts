@@ -20,9 +20,9 @@ enum Thing {
   Square(Square);
   Shape(Shape);
   @js(instance = [tagged = true]) Tagged(Plain);
+  Gone(TaggedAbsent);
   Plain(Plain);
   N(f64);
-  Gone(TaggedAbsent);
 }
 enum Fault extends err {
   @js(instance = DOMException[name = "AbortError"], args = ($payload, "AbortError")) Abort(Str);

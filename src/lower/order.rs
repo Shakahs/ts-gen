@@ -16,6 +16,8 @@ use super::indices;
 
 /// What an arm's test passes (IR.md §8, "Arm tests").
 enum Test {
+    /// A unit arm with no literal, which no value is read as.
+    Nothing,
     /// `=== lit`.
     Literal,
     /// A class or an `instance`, by what it tests for.
@@ -64,7 +66,10 @@ impl<'a> Tests<'a> {
             return Test::Any;
         }
         if a.payload.is_empty() {
-            return Test::Literal;
+            return match a.meta.attrs.js.literal() {
+                Some(_) => Test::Literal,
+                None => Test::Nothing,
+            };
         }
         if let Some(preds) = a.meta.attrs.js.instance() {
             return match instance::alts(self.symbols, preds, cx) {
@@ -81,11 +86,12 @@ impl<'a> Tests<'a> {
 
     fn ty(&self, t: &abi::Type, cx: &Context<'_>, open: &mut Vec<*const abi::Enum>) -> Test {
         use abi::Type as T;
-        let t = match t {
-            T::Nullable(t, _) => t,
-            t => t,
-        };
-        match self.symbols.head(t, cx) {
+        // An empty beside the value is no other arm's.
+        let mut t = self.symbols.head(t, cx);
+        while let T::Nullable(inner, _) = t {
+            t = self.symbols.head(&inner, cx);
+        }
+        match t {
             T::Vec(_) | T::VecBox(_) => Test::View,
             T::Array(_)
             | T::ArrBox(_)
@@ -95,7 +101,7 @@ impl<'a> Tests<'a> {
             | T::Future(..) => Test::Nominal,
             T::Buffer => Test::Buffer,
             T::Str | T::StrBox => Test::Str,
-            T::Any | T::Nullable(..) => Test::Any,
+            T::Any => Test::Any,
             T::Named(r) => match self.symbols.resolve(&r.path, cx) {
                 Some(Target::TypeParam | Target::Assoc) => Test::Any,
                 Some(Target::Decl(loc, TypeDecl::Class(c))) => {
@@ -134,10 +140,10 @@ impl<'a> Tests<'a> {
         };
         let decl: *const abi::Enum = e.decl;
         if open.contains(&decl) {
-            return Test::Enum(Vec::new());
+            return Test::Nothing;
         }
         let Ok(flat) = enums::flatten(self.symbols, e) else {
-            return Test::Enum(Vec::new());
+            return Test::Nothing;
         };
         open.push(decl);
         let arms = flat
@@ -262,6 +268,7 @@ mod tests {
              enum BodyInit { Str(str); ArrayBufferView(ArrayBufferView); Blob(Blob); Bytes(u8[]); \
              @js(\"none\") None; Any(Any); Stream(ReadableStream); Pair(u32, str); }\n\
              enum Apart { Str(str); Blob(Blob); Num(f64); Stream(ReadableStream); }\n\
+             enum Unread { Name(str?!); Num(u32); Text(str); Empty; }\n\
              enum Rest { Any(Any); Blob(Blob); @fallback Other(Any); }",
         );
         // A literal ahead of `str`, the classes and nominal tests ahead of
@@ -281,6 +288,9 @@ mod tests {
         );
         // Tests that share no value keep the order written.
         assert_eq!(names(&ir, "Apart"), ["Str", "Blob", "Num", "Stream"]);
+        // So do an empty beside a value, and a unit arm with no literal,
+        // which is never read.
+        assert_eq!(names(&ir, "Unread"), ["Name", "Num", "Text", "Empty"]);
         assert_eq!(names(&ir, "Rest"), ["Blob", "Any", "Other"]);
         assert_eq!(warnings, [] as [&str; 0]);
     }

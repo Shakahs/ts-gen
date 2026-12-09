@@ -387,17 +387,17 @@ function $h2(v, cx) {
     const t4 = $some(v, "Plain");
     return [4, t4, 0];
   }
-  if ($isObject(v)) {
-    const t5 = $some(v, "Plain");
+  if (($isInstance(v, $cls1) && v.tag === "a")) {
+    const t5 = $tested(v, ($isValue(v, $cls1) && v.tag === "a"), "TaggedAbsent");
     return [5, t5, 0];
   }
-  if (typeof v === "number") {
-    const t6 = $num(v, "f64");
-    return [6, null, t6];
+  if ($isObject(v)) {
+    const t6 = $some(v, "Plain");
+    return [6, t6, 0];
   }
-  if (($isInstance(v, $cls1) && v.tag === "a")) {
-    const t7 = $tested(v, ($isValue(v, $cls1) && v.tag === "a"), "TaggedAbsent");
-    return [7, t7, 0];
+  if (typeof v === "number") {
+    const t7 = $num(v, "f64");
+    return [7, null, t7];
   }
   $fail("Thing", v);
 }
