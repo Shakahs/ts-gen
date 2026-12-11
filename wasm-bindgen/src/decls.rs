@@ -460,6 +460,20 @@ pub(crate) fn member_base(primary: &Member, scope: &Scope, key: Option<&Key>) ->
     }
 }
 
+/// The names the API generated for the type `c` takes (`new`, `builder`,
+/// `build`), which its members' names yield to in its [`Scope`].
+pub(crate) fn generated_names(c: &Class) -> &'static [&'static str] {
+    // A constructor running another JS value stands outside the type.
+    let elsewhere = |e: &JsEntry| matches!(e, JsEntry::New(_));
+    let constructs =
+        |m: &Member| matches!(m.kind, MemberKind::New(_)) && !m.meta.attrs.js.iter().any(elsewhere);
+    match c.members.iter().any(constructs) {
+        true if c.members.iter().any(is_object_new) => &["new", "builder", "build"],
+        true => &["new"],
+        false => &[],
+    }
+}
+
 /// The members of one JS name and kind: an overload set.
 pub(crate) fn overloads<'m>(members: impl Iterator<Item = &'m Member>) -> Vec<Vec<&'m Member>> {
     let mut sets: Vec<Vec<&Member>> = Vec::new();
@@ -626,6 +640,9 @@ impl<'a> Gen<'a> {
                     root.at(&path);
                     let item = self.class(c, at, held);
                     root.at(&path).entries.push(Entry::Item(item));
+                    if let Some(value) = self.class_value(c, at) {
+                        root.at(&path).entries.push(Entry::Item(value));
+                    }
                     for (to, item) in self.constructor_variables(c, at) {
                         let to = self.rust_mod_at(&to);
                         root.at(&to).entries.push(Entry::Item(item));
@@ -1038,6 +1055,27 @@ impl<'a> Gen<'a> {
     }
 
     /// A class or interface: its type and the members held with it.
+    /// The class `c` itself as a value, for a class an `--import-value`
+    /// selects: a React class component, such as `AgGridReact`, is rendered
+    /// by passing the class, as a function component is by its function.
+    fn class_value(&self, c: &Class, at: &At<'_>) -> Option<TokenStream> {
+        let js = self.js_name(&at.loc(&c.name));
+        let selected = at.module.is_some()
+            && at.module == self.lib_name
+            && at.ns.is_empty()
+            && self.options.import_values.contains(&js);
+        if !selected {
+            return None;
+        }
+        let id = ident(&naming::snake_ident(&js));
+        let items = quote! {
+            #[allow(non_upper_case_globals)]
+            #[wasm_bindgen(thread_local_v2, js_name = #js)]
+            pub static #id: JsValue;
+        };
+        Some(self.extern_block(at, items))
+    }
+
     fn class(&self, c: &'a Class, at: &At<'a>, held: Held) -> TokenStream {
         if c.type_level {
             return self.type_level(c, at);
@@ -1164,18 +1202,8 @@ impl<'a> Gen<'a> {
         let own: Vec<&Member> = own.into_iter().map(|m| inherited.own(m)).collect();
         let beyond = inherited.beyond.iter().filter(|m| !redeclared(&own, m));
         let declared: Vec<&Member> = beyond.chain(own.iter().copied()).collect();
-        // A constructor running another JS value stands outside the type.
-        let elsewhere = |e: &JsEntry| matches!(e, JsEntry::New(_));
-        let constructs = |m: &Member| {
-            matches!(m.kind, MemberKind::New(_)) && !m.meta.attrs.js.iter().any(elsewhere)
-        };
-        let generated: &[&str] = match c.members.iter().any(constructs) {
-            true if c.members.iter().any(is_object_new) => &["new", "builder", "build"],
-            true => &["new"],
-            false => &[],
-        };
         let reached = inherited.first.iter().filter(|m| !redeclared(&own, m));
-        let scope = Scope::of_members(declared.iter().copied(), reached, generated);
+        let scope = Scope::of_members(declared.iter().copied(), reached, generated_names(c));
         let names = scope.constants(&constants);
         let constants = constants.iter().zip(&names);
         let constants = constants.map(|(m, name)| self.constant(m, name, Some(c), at));

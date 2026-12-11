@@ -274,9 +274,10 @@ impl<'a> Gen<'a> {
     /// The Rust type another crate declares for the declaration at `loc`:
     /// a `js_sys` type in scope by the glob import, an `--external`
     /// mapping or a web platform default. Beside it the path a `use`
-    /// brings it in by, under its JS name as a type's is cased; a
-    /// qualified name's last segment may be a local type's, so its path
-    /// is spelled in place.
+    /// brings it in by under its own name; a qualified name's last
+    /// segment may be a local type's, so its path is spelled in place, as
+    /// is a global's whose name a module's own type takes (the DOM's
+    /// `MouseEvent` beside React's).
     pub(crate) fn external_of(&self, loc: &Location) -> Option<(TokenStream, Option<String>)> {
         let bare = |name: &str| {
             let id = ident(name);
@@ -298,7 +299,13 @@ impl<'a> Gen<'a> {
         };
         match (&loc.module, loc.path.as_slice()) {
             (None, [name]) if JS_SYS_RESERVED.contains(&name.as_str()) => Some((bare(name), None)),
-            (None, [name]) => Some(used(self.externals.resolve_type(name)?.path)),
+            (None, [name]) => {
+                let rust = self.externals.resolve_type(name)?;
+                match self.names.declares(&[], name) {
+                    true => Some((rust.path.parse().ok()?, None)),
+                    false => Some(used(rust.path)),
+                }
+            }
             (Some(m), [ns @ .., name]) if ns.is_empty() || self.externalised.contains(m) => {
                 // In a namespace it is in that namespace's module.
                 let own = self.rust_mod(Some(m), &[]).len();

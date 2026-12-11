@@ -161,6 +161,11 @@ does a nullable alias declaration (`type MaybeStr = string | null` is
 `Nullable<String>` under per-monomorphization, and a `Holder<MaybeStr>`
 reads its `T` as such).
 
+In erased mode, a nullable argument of a declared generic keeps its
+`JsNullable` carrier when its value type is `JsValue`. An inherited
+builder that calls a setter taking `RefObject<JsNullable<T>>` therefore takes
+`RefObject<JsNullable<JsValue>>` when the parent uses its default `T`.
+
 An empty over an alias that admits one is the IR's one type
 ([IR.md §9](IR.md#9-nullability)): a `?` replaces the empties
 under it, so with `type Rec = "x" | "y" | null`, the enum `Rec` used
@@ -292,6 +297,10 @@ JsValue>` and `JsCast` on its signature types, slices need
 `RefIntoWasmAbi` on the element, and the js-sys `Array`, `Map` and `Object`
 APIs (and `Promise::resolve`) need `ErasableGeneric<Repr = JsValue>` on
 the element.
+
+In erased mode, a generic object result also used as a parameter's type
+argument carries a `JsGeneric` bound. This supplies its JavaScript
+representation alongside the erasure bound wasm-bindgen adds to the result.
 
 ### `--strict-nullable`
 
@@ -5499,7 +5508,8 @@ The resolution order at each use site is:
 
 1. **`js_sys::*` glob** for the names listed in `JS_SYS_RESERVED`
    (`Error`, `Promise`, `Map`, `Array`, `Object`, …). Emitted as bare
-   idents, no `use` alias needed.
+   idents, no `use` alias needed. When a root module exports its own
+   `Map`, the standard library's generic `Map` uses `::js_sys::Map`.
 2. **User-supplied `--external` mappings**, in priority order:
    explicit type maps (`Blob=::web_sys::Blob`, or by qualified path,
    `Intl.DateTimeFormatOptions=my_intl::Options`) > module maps

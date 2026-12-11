@@ -60,6 +60,11 @@ pub struct GlobalContext {
     /// The `import N = A.B` aliases not bound yet: see
     /// [`crate::parse::bind_aliases`].
     pub(crate) pending_aliases: Vec<PendingAlias>,
+    /// The module scopes each module scope re-exports with `export * from`,
+    /// whose exports an import of the module reaches when it names none
+    /// of its own (`import { Stripe } from "./stripe-js"` of an index
+    /// holding `export * from "./stripe"`).
+    pub star_exports: std::collections::HashMap<ScopeId, Vec<ScopeId>>,
     /// The built-in declarations: the opaque interfaces of the global
     /// names no input declares (`Error`, `Promise`, `ReadableStream`, …)
     /// and the aliases of the built-in `Intl` namespace. Lowering reads a
@@ -210,6 +215,7 @@ impl GlobalContext {
             projections: Default::default(),
             pending_imports: Vec::new(),
             pending_aliases: Vec::new(),
+            star_exports: std::collections::HashMap::new(),
             builtin_type_ids: std::collections::HashSet::new(),
             evaluated_type_ids: std::collections::HashSet::new(),
             hoisted_type_ids: std::collections::HashSet::new(),

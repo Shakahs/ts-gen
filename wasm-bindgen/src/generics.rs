@@ -442,6 +442,31 @@ impl<'a> Gen<'a> {
                         bound(&p, quote! { 'static });
                     }
                 }
+                (None, false) if !mono && !awaited => {
+                    // wasm-bindgen adds an erasure bound to a generic return.
+                    // State its JS representation when a parameter also needs
+                    // that return type as a generic argument.
+                    let class_result = match &core {
+                        Type::Named(r) => matches!(
+                            self.symbols.resolve_decl(&r.path, sig.cx),
+                            Some((_, TypeDecl::Class(_)))
+                        ),
+                        _ => false,
+                    };
+                    let substitutions = HashMap::new();
+                    let result = self.symbols.absolute(&core, sig.cx, &substitutions);
+                    let uses_result = |arg: &Arg| {
+                        let ty = self.symbols.absolute(&arg.arm.ty, sig.cx, &substitutions);
+                        let mut nested = false;
+                        ty.walk(&mut |ty| {
+                            nested |= matches!(ty, Type::Named(r) if r.args.contains(&result));
+                        });
+                        nested
+                    };
+                    if class_result && sig.args.iter().any(uses_result) {
+                        bound(value, quote! { ::wasm_bindgen::JsGeneric });
+                    }
+                }
                 (None, _) if !mono => {}
                 (None, empty) if empty || listed => {
                     bound(value, from.clone());
@@ -1104,6 +1129,20 @@ mod tests {
             "-> Result<Array<T>, JsValue> where T: 'static;",
         ];
         has(&bound(ir, &mono()), &crossing);
+    }
+
+    #[test]
+    fn a_generic_handle_return_declares_the_representation_its_argument_requires() {
+        let ir = "ir 1;
+            interface Evaluated<T> {}
+            interface PropertyValue<T, R> {}
+            interface Property<T> {
+                evaluate(value: PropertyValue<T, Evaluated<T>>): Evaluated<T>;
+            }";
+        has(
+            &bound(ir, &GenerateOptions::new()),
+            &["Evaluated<T>: JsGeneric"],
+        );
     }
 
     #[test]

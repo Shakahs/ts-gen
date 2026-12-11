@@ -612,6 +612,32 @@ pub(crate) fn bind_declared_import(
 ///
 /// `own_only` restricts the lookup to names `target` declares itself, for a
 /// `declare module` block whose parent scope is the enclosing file's.
+/// Binds `import` to the export of that name of a module `target` re-exports
+/// with `export *`, searched depth first; `seen` holds the modules searched,
+/// which a cycle of re-exports reaches again.
+fn star_exported(
+    gctx: &mut crate::context::GlobalContext,
+    import: &scope::PendingImport,
+    target: ScopeId,
+    own_only: bool,
+    seen: &mut Vec<ScopeId>,
+) -> bool {
+    let stars = gctx.star_exports.get(&target).cloned().unwrap_or_default();
+    for star in stars {
+        if seen.contains(&star) {
+            continue;
+        }
+        seen.push(star);
+        if gctx.exports.binding(star, &import.original_name).is_some() {
+            return bind_import(gctx, import, star, own_only);
+        }
+        if star_exported(gctx, import, star, own_only, seen) {
+            return true;
+        }
+    }
+    false
+}
+
 fn bind_import(
     gctx: &mut crate::context::GlobalContext,
     import: &scope::PendingImport,
@@ -619,19 +645,26 @@ fn bind_import(
     own_only: bool,
 ) -> bool {
     // `import * as A` makes `A` a namespace whose members are the module's
-    // own scope. `export *` also registers as `*` but binds no local name.
+    // own scope. `export *` also registers as `*` but binds no local name:
+    // the module re-exports what `target` exports.
     if import.original_name == "*" {
         if import.local_name == "*" {
-            return false;
+            let stars = gctx.star_exports.entry(import.scope).or_default();
+            if !stars.contains(&target) {
+                stars.push(target);
+            }
+            return true;
         }
         gctx.scopes
             .insert_namespace(import.scope, import.local_name.clone(), target);
         return true;
     }
     // An import names an export, which the module's export map binds to a
-    // local name; they differ for `export { local as public }`.
+    // local name; they differ for `export { local as public }`. A name the
+    // module doesn't export itself is one of a module it `export *`s, as in
+    // TypeScript.
     let Some((name, bindings)) = gctx.exports.binding(target, &import.original_name) else {
-        return false;
+        return star_exported(gctx, import, target, own_only, &mut vec![target]);
     };
     let name = &name.to_string();
     let (type_id, members) = if own_only {
@@ -768,7 +801,10 @@ fn resolve_imports(
         }
 
         let mut progress = false;
-        let mut still_pending = Vec::new();
+        // Imports that found no export yet: a module parsed later in the
+        // round may hold it, re-exported through an `export *` of the module
+        // they name, so they are tried again while new files are parsed.
+        let mut deferred: Vec<(scope::PendingImport, String)> = Vec::new();
 
         for import in pending {
             // A `declare module "x"` block in any parsed file can satisfy
@@ -793,10 +829,11 @@ fn resolve_imports(
                 // Look up the name in the target module's scope
                 let target_scope = gctx.get_module(module_id).scope;
                 if !bind_import(gctx, &import, target_scope, false) {
-                    gctx.warn(format!(
+                    let message = format!(
                         "Import `{}` not found in module \"{}\"",
                         import.original_name, import.from_module
-                    ));
+                    );
+                    deferred.push((import, message));
                 }
                 continue;
             }
@@ -814,13 +851,17 @@ fn resolve_imports(
             if let Some(path) = resolved_path {
                 let canonical = path.canonicalize().unwrap_or_else(|_| path.clone());
 
-                if let Some(&file) = parsed_files.get(&canonical) {
-                    // An input file, or one another specifier names too.
-                    // What it exports of another file is bound in its turn.
-                    if bind_import(gctx, &import, file, false) {
-                        progress = true;
+                if let Some(&parsed) = parsed_files.get(&canonical) {
+                    // A file parsed already, an input or another import's,
+                    // binds the import from its own scope.
+                    if !bind_import(gctx, &import, parsed, false) {
+                        let message = format!(
+                            "Import `{}` not found in \"{}\"",
+                            import.original_name, import.from_module
+                        );
+                        deferred.push((import, message));
                     } else {
-                        still_pending.push(import);
+                        progress = true;
                     }
                 } else {
                     gctx.info(format!(
@@ -850,10 +891,11 @@ fn resolve_imports(
 
                                     // Now resolve the imported name from the dep's scope
                                     if !bind_import(gctx, &import, dep_scope, false) {
-                                        gctx.warn(format!(
+                                        let message = format!(
                                             "Import `{}` not found in \"{}\"",
                                             import.original_name, import.from_module
-                                        ));
+                                        );
+                                        deferred.push((import, message));
                                     }
                                 }
                                 Err(e) => {
@@ -885,11 +927,13 @@ fn resolve_imports(
             }
         }
 
-        gctx.pending_imports.extend(still_pending);
-
         if !progress {
+            for (_, message) in deferred {
+                gctx.warn(message);
+            }
             break;
         }
+        gctx.pending_imports.extend(deferred.into_iter().map(|(import, _)| import));
     }
 
     Ok(())
@@ -1146,10 +1190,7 @@ fn absorb_instance_interfaces(gctx: &mut GlobalContext, module: &mut Module) {
         };
         merge_members(&mut class.members, iface.members, Declared::Later);
         class.extends = iface.extends;
-        if class.type_params.is_empty() {
-            class.type_params = iface.type_params;
-            class.body_scope = iface.body_scope;
-        }
+        merge_type_params(class, &iface.type_params, iface.body_scope);
         absorbed.insert(iface_id, class_id);
     }
     if absorbed.is_empty() {
@@ -1434,6 +1475,23 @@ fn merge_parents(into: &mut Vec<crate::ir::Heritage>, from: &[crate::ir::Heritag
     }
 }
 
+/// The type parameters of a class an interface merges into. TypeScript
+/// takes declarations whose lists agree on their common prefix, the longer
+/// one declaring with defaults the parameters the shorter one leaves out
+/// (React's `interface Component<P = {}, S = {}, SS = any> extends
+/// ComponentLifecycle<P, S, SS>` beside `class Component<P, S>`), and the
+/// merged class has the longer list, which the interface's parents name.
+fn merge_type_params(
+    class: &mut crate::ir::ClassDecl,
+    type_params: &[crate::ir::TypeParam],
+    body_scope: ScopeId,
+) {
+    if type_params.len() > class.type_params.len() {
+        class.type_params = type_params.to_vec();
+        class.body_scope = body_scope;
+    }
+}
+
 /// Merge declarations with the same name AND the same module context:
 /// - Interface + Interface → merge members (TypeScript declaration merging)
 /// - Interface + Class → merge interface members into class (var+interface pattern)
@@ -1493,10 +1551,7 @@ fn merge_class_pairs(
                             Declared::Earlier,
                         );
                         merge_parents(&mut new_class.extends, &iface.extends);
-                        if new_class.type_params.is_empty() {
-                            new_class.type_params = iface.type_params.clone();
-                            new_class.body_scope = iface.body_scope;
-                        }
+                        merge_type_params(&mut new_class, &iface.type_params, iface.body_scope);
                     }
                     let mut stated = docs::Stated::of(&result[iface_idx].doc);
                     stated.merge(&docs::Stated::of(&decl.doc));
@@ -1532,10 +1587,7 @@ fn merge_class_pairs(
                             Declared::Later,
                         );
                         merge_parents(&mut class.extends, &iface_decl.extends);
-                        if class.type_params.is_empty() {
-                            class.type_params = iface_decl.type_params.clone();
-                            class.body_scope = iface_decl.body_scope;
-                        }
+                        merge_type_params(class, &iface_decl.type_params, iface_decl.body_scope);
                     }
                     docs::merge_stated(&mut result[class_idx].doc, &decl.doc);
                     continue;
