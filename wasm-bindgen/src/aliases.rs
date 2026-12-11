@@ -225,13 +225,16 @@ mod tests {
     }
 
     #[test]
-    fn a_list_of_an_enum_of_payloads_holds_the_enum_in_either_mode() {
+    fn a_payload_enum_array_keeps_its_elements_typed_in_either_mode() {
         let ir = "ir 1;\nenum Part { Bytes(buffer); Blob(Blob); Text(str); }\nclass Blob { static a(parts: arr<Part>); static b(parts: arr<Part>?, n: f64); static c(): arr<Part>; }";
         for options in [GenerateOptions::new(), mono()] {
             let out = rust(ir, &options);
-            has(&out, "pub fn a(parts: &[Part]);");
-            has(&out, "pub fn b(parts: Option<&[Part]>, n: f64);");
-            has(&out, "pub fn c() -> Vec<Part>;");
+            has(&out, "pub fn a(parts: &[Part])");
+            has(&out, "pub fn b(parts: Option<&[Part]>, n: f64)");
+            has(&out, "pub fn c() -> Vec<Part>");
+            has(&out, "fn __a(parts: &[::wasm_bindgen::JsValue]);");
+            has(&out, "fn __c() -> Vec<::wasm_bindgen::JsValue>;");
+            assert!(!out.contains("pub fn __"), "{out}");
         }
     }
 
@@ -287,7 +290,7 @@ mod tests {
 
     #[test]
     fn an_alias_of_an_enum_is_a_rust_alias_of_it() {
-        check("ir 1;\nclass Day {}\nenum Mode { @js(\"fast\") Fast; @js(\"slow\") Slow; }\nenum DayLike { Day(Day); Text(str); }\ntype Same = Mode;\ntype Like = DayLike;\ntype One = \"only\";\nset(m: Same, d: Like, e: Like?): Like;", &GenerateOptions::new(), &["pub type Same = Mode;", "pub type Like = DayLike;", "pub type One = JsString;", "pub fn set(m: Mode, d: &DayLike, e: Option<&DayLike>) -> DayLike;"]);
+        check("ir 1;\nclass Day {}\nenum Mode { @js(\"fast\") Fast; @js(\"slow\") Slow; }\nenum DayLike { Day(Day); Text(str); }\ntype Same = Mode;\ntype Like = DayLike;\ntype One = \"only\";\nset(m: Same, d: Like, e: Like?): Like;", &GenerateOptions::new(), &["pub type Same = Mode;", "pub type Like = DayLike;", "pub type One = JsString;", "pub fn set(m: Mode, d: DayLike, e: Option<DayLike>) -> DayLike;"]);
     }
 
     #[test]

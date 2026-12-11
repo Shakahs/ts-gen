@@ -28,6 +28,8 @@ pub(crate) struct Slot {
     pub constant: Option<Constant>,
     /// The fields the wrapper sets on the object it passes here.
     pub fill: Option<Fill>,
+    /// Build a private ABI argument from a typed slice.
+    pub enum_array: Option<crate::sequences::EnumArray>,
 }
 
 /// The literal each field of a dictionary is set to before the call, on
@@ -57,6 +59,7 @@ impl Slot {
             receiver: true,
             constant: None,
             fill: None,
+            enum_array: None,
         }
     }
 
@@ -69,6 +72,7 @@ impl Slot {
             receiver: false,
             constant: None,
             fill: None,
+            enum_array: None,
         }
     }
 
@@ -188,7 +192,7 @@ impl Binding {
 impl<'f> Function<'f> {
     /// Whether the binding is called through a wrapper.
     pub(crate) fn wrapped(slots: &[Slot]) -> bool {
-        let wrapped = |s: &Slot| s.constant.is_some() || s.fill.is_some();
+        let wrapped = |s: &Slot| s.constant.is_some() || s.fill.is_some() || s.enum_array.is_some();
         slots.iter().any(wrapped)
     }
 }
@@ -210,9 +214,20 @@ pub(crate) fn binding(f: Function<'_>, generic: bool) -> Binding {
     let asyncness = f.asyncness.then(|| quote! { async });
     let ret = f.ret.as_ref().map(|r| quote! { -> #r });
     let attr = (!attrs.is_empty()).then(|| quote! { #[wasm_bindgen(#(#attrs),*)] });
-    let params = f.slots.iter().map(|Slot { name, ty, attr, .. }| {
-        quote! { #attr #name: #ty }
-    });
+    let params = f.slots.iter().map(
+        |Slot {
+             name,
+             ty,
+             attr,
+             enum_array,
+             ..
+         }| {
+            let ty = enum_array
+                .as_ref()
+                .map_or_else(|| ty.clone(), |array| array.raw_argument());
+            quote! { #attr #name: #ty }
+        },
+    );
     let public = (!f.private).then(|| quote! { pub });
     let (doc, vis) = match wrapped {
         true => (None, None),
@@ -248,9 +263,10 @@ pub(crate) fn binding(f: Function<'_>, generic: bool) -> Binding {
             Some(c) => c.value.clone(),
             None => {
                 let name = &s.name;
-                match &s.fill {
-                    Some(_) => quote! { ::wasm_bindgen::JsCast::unchecked_ref(&#name) },
-                    None => quote! { #name },
+                match (&s.fill, &s.enum_array) {
+                    (Some(_), _) => quote! { ::wasm_bindgen::JsCast::unchecked_ref(&#name) },
+                    (None, Some(array)) => array.borrow_argument(name),
+                    (None, None) => quote! { #name },
                 }
             }
         });
@@ -286,6 +302,12 @@ pub(crate) fn binding(f: Function<'_>, generic: bool) -> Binding {
         Some(quote! { #object #(#sets)* })
     });
     let fills: Vec<TokenStream> = fills.collect();
+    let enum_arrays = f.slots.iter().filter_map(|s| {
+        let array = s.enum_array.as_ref()?;
+        let name = &s.name;
+        let argument = array.argument(name);
+        Some(quote! { let #name = #argument; })
+    });
     let callee = match f.call {
         Call::Method => quote! { self.#import },
         Call::Static => quote! { Self::#import },
@@ -313,6 +335,7 @@ pub(crate) fn binding(f: Function<'_>, generic: bool) -> Binding {
                 #doc
                 #public #asyncness fn #name #wrapper_generics (#receiver #(#params),*) #ret #bounds {
                     #(#fills)*
+                    #(#enum_arrays)*
                     #body
                 }
             },

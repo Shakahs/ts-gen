@@ -824,7 +824,7 @@ mod tests {
             "ir 1;\nclass Item {}\nenum Size { Item(Item); @js(\"auto\") Auto; }\nenum Text { @js(\"x\") X; Any(str); }\ninterface I { get s(): Size; set s(value: union Size); get t(): Text; set t(value: union Text); }",
             &GenerateOptions::new(),
         );
-        has(&out, "pub fn set_s(this: &I, val: &Size);");
+        has(&out, "pub fn set_s(this: &I, val: Size);");
         has(&out, "pub fn set_s_with_item(this: &I, val: &Item);");
         has(&out, "pub fn set_t(this: &I, val: &str);");
     }
@@ -891,7 +891,7 @@ mod tests {
             "ir 1;\nenum Duration { Text(str); Number(f64); }\nenum Delay { Text(str); Number(f64); @js(\"[dynamic]\") Dynamic; }\ninterface R { get delay(): Delay; set delay(value: Duration); @js(name = \"delay\", args = (\"[dynamic]\")) set delayDynamic(); }",
             &GenerateOptions::new(),
         );
-        has(&out, "pub fn set_delay(this: &R, val: &Duration);");
+        has(&out, "pub fn set_delay(this: &R, val: Duration);");
         has(&out, "pub fn set_delay_dynamic(&self) {");
         assert!(!out.contains("set_delay_with_str"), "{out}");
     }

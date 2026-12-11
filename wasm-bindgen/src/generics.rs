@@ -933,8 +933,7 @@ mod tests {
             "pub fn f() -> Hd;",
             "pub fn g() -> Hd<Array>;",
             "pub fn h<T: JsGeneric>(x: &Hd<T>);",
-            // A list outside one holds the enum.
-            "pub fn i(x: &[Sh]);",
+            "pub fn i(x: &[Sh])",
         ];
         has(&out, &erased);
         let out = bound(ir, &mono());

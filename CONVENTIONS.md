@@ -1187,26 +1187,26 @@ union still takes every literal.
 
 A union with a `string` member beside its literals (`disposition:
 "inline" | string`) is an enum the IR takes whole, which the factory
-borrows as its setter does, in both modes:
+passes by value as its setter does, in both modes:
 
 ```rust
-EmailAttachment::new(disposition: &DispositionKind, content, filename, r#type)
+EmailAttachment::new(disposition: DispositionKind, content, filename, r#type)
 ```
 
 Literals of more than one kind are one enum in the IR, which the
-factory borrows whole [as its setter does](#union-setters): `digits:
-"auto" | 0 | 1 | 2` has `new(digits: &DigitsKind)` alone, and `mode:
-true | "x" | "y"` has `new(mode: &ModeKind)`. A `readonly count: 1 | 2 |
+factory takes whole [as its setter does](#union-setters): `digits:
+"auto" | 0 | 1 | 2` has `new(digits: DigitsKind)` alone, and `mode:
+true | "x" | "y"` has `new(mode: ModeKind)`. A `readonly count: 1 | 2 |
 "auto"` beside `width: number | "auto"`, whose `width` is a `union`
-parameter, has `new(count: &CountKind, width: &WidthKind)` and
-`new_with_f64(count: &CountKind, width: f64)`.
+parameter, has `new(count: CountKind, width: WidthKind)` and
+`new_with_f64(count: CountKind, width: f64)`.
 
 A literal beside an enum that already holds it is a factory that fills
 it, named for the literal where `new` is taken: `code: Code | "a"` has
 `new(code: Code)` and `new_a()`. A `union` parameter whose
 enum has string literals takes the enum first, which holds each
 literal, and then its other arms, [as its setter does](#union-setters):
-`mode: "x" | "y" | number | false` has `new(mode: &ModeKind)`,
+`mode: "x" | "y" | number | false` has `new(mode: ModeKind)`,
 `new_with_f64(mode: f64)` and `new_with_bool(mode: bool)`.
 
 A dictionary whose constructors the IR leaves open
@@ -1292,14 +1292,14 @@ enum DigitsKind { @js("auto") Auto; @js(0) Zero; @js(1) One; @js(2) Two; @js(3) 
 
 ```rust
 pub fn mode(this: &Options) -> ModeKind;
-pub fn set_mode(this: &Options, val: &ModeKind);
+pub fn set_mode(this: &Options, val: ModeKind);
 pub fn set_inline(this: &Options, val: InlineKind);
 pub fn set_level(this: &Options, val: LevelKind);
 pub fn digits(this: &Options) -> Option<DigitsKind>;
-pub fn set_digits(this: &Options, val: &DigitsKind);
-pub fn set_width(this: &Options, val: &WidthKind);
+pub fn set_digits(this: &Options, val: DigitsKind);
+pub fn set_width(this: &Options, val: WidthKind);
 pub fn set_width_with_f64(this: &Options, val: f64);
-pub fn set_open(this: &Options, val: &OpenKind);
+pub fn set_open(this: &Options, val: OpenKind);
 pub fn set_kind(&self);
 ```
 
@@ -1310,16 +1310,16 @@ pub fn set_kind(&self);
   a wrapper passing the literal to a private import of the setter. No
   setter takes the literal's primitive, which would accept any string.
 * A value the IR takes whole is its type: an enum of string literals by
-  value (`set_inline(InlineKind)`) and one with a payload borrowed
-  (`set_open(&OpenKind)`), which is the [enum](#unions) the getter
+  value (`set_inline(InlineKind)`) and one with a payload by value
+  (`set_open(OpenKind)`), which is the [enum](#unions) the getter
   reads, so its value can be passed straight back.
-* An enum of literals of more than one kind is borrowed whole too,
+* An enum of literals of more than one kind is passed whole too,
   [a literal that is no string its primitive's
-  variant](#a-literal-that-is-no-string): `set_mode(&ModeKind)` takes
-  `ModeKind::X` and `ModeKind::Bool(true)`, and `set_digits(&DigitsKind)`
+  variant](#a-literal-that-is-no-string): `set_mode(ModeKind)` takes
+  `ModeKind::X` and `ModeKind::Bool(true)`, and `set_digits(DigitsKind)`
   `DigitsKind::Auto` and `DigitsKind::F64(2.0)`.
 * A `union` value of an enum with string literals takes the enum in
-  their place, and its other arms follow: `set_width(&WidthKind)` and
+  their place, and its other arms follow: `set_width(WidthKind)` and
   `set_width_with_f64(f64)`. A `string` beside the literals takes them
   all: a `union` value of `type Fill = Base | string`, over `type Base =
   "off" | "on"`, has `set_a(&str)` alone.
@@ -1328,7 +1328,7 @@ pub fn set_kind(&self);
   `set_country(CountryKind)`, and `unit?: DateUnit | TimeUnit` has
   `set_unit(UnitKind)`.
 * Builder methods for optional fields follow their setter:
-  `digits(&DigitsKind)`, and `kind()` for a constant.
+  `digits(DigitsKind)`, and `kind()` for a constant.
 
 ## Anonymous interface synthesis
 
@@ -2536,7 +2536,7 @@ socket.add_event_listener("message", &on_event); // fn(Event), as before
 * A member keeps the plain name alone where the twin couldn't state it:
   a keyed return, a chained or literal index
   (`AiModelList[Name]["inputs"]`), an argument whose index states an
-  enum, which a marker's value doesn't cast to (`value: &SizesKind`), a
+  enum, which a marker's value doesn't cast to (`value: SizesKind`), a
   literal-keyed overload, a member
   of a declared module or namespace, and a callable that already has a
   `_typed` twin for an uninferrable parameter.
@@ -3517,6 +3517,10 @@ pub enum PickAnyKind {
 An enum with a payload holds a `String` or a JS handle, so it derives
 `Clone, Debug`, where a [string or numeric enum](#string-and-numeric-enums)
 is a plain value deriving `Debug, Clone, Copy, PartialEq, Eq`.
+wasm-bindgen passes a payload enum by value. Generated wrappers keep
+payload enums in public array signatures and convert the elements at the
+private import. Invalid values from JavaScript fail checked conversion.
+An imported variable holding such an array is exposed as a getter function.
 
 #### One variant
 

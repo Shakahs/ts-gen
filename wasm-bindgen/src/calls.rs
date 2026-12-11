@@ -610,8 +610,8 @@ mod tests {
         let ir = "ir 1;\nenum E { A(i8); @js(\"x\") B; }\n\
                   interface I { set a(p: union E); @js(args = (p)) set b(p: union E); }";
         let out = rust(ir, &GenerateOptions::new());
-        has(&out, "pub fn set_a(this: &I, val: &E);");
-        has(&out, "pub fn set_b(this: &I, val: &E);");
+        has(&out, "pub fn set_a(this: &I, val: E);");
+        has(&out, "pub fn set_b(this: &I, val: E);");
         has(&out, "pub fn set_b_with_i8(this: &I, val: i8);");
         assert!(!out.contains("set_b_x"), "{out}");
     }

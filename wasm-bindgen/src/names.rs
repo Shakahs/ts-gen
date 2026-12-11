@@ -524,7 +524,7 @@ mod tests {
         let (out, diagnostics) = generate(ir, external, &[]);
         for item in [
             "#[allow(dead_code)]\nuse ::my::Prim as ToPrimitiveKind;",
-            "pub fn f(s: ::my_intl::Style, p: &ToPrimitiveKind) -> ToPrimitiveKind;",
+            "pub fn f(s: ::my_intl::Style, p: ToPrimitiveKind) -> ToPrimitiveKind;",
         ] {
             assert!(out.contains(item), "no `{item}` in:\n{out}");
         }

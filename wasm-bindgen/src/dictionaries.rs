@@ -413,23 +413,7 @@ impl<'a> Gen<'a> {
             let types = m.params.iter().map(|p| &p.ty).chain([&m.result]);
             // One without a row is read through the child's parameter.
             let rowless = |r: &TypeRef| mcx.assoc(&r.path).is_some() && cx.assoc(&r.path).is_none();
-            // A parameter of the parent read as any value, under `| null`
-            // (`ref?: RefObject<T | null>`): the parent declares the
-            // setter over `JsNullable<T>`, which the deref instantiates at
-            // `JsNullable<JsValue>`, while `any | null` is `JsValue` alone.
-            let erased = |r: &TypeRef| {
-                let [name] = r.path.segments.as_slice() else {
-                    return false;
-                };
-                let own = m.tparams.iter().any(|tp| tp.name == *name);
-                !own && matches!(subst.get(name.as_str()), Some(Type::Any))
-            };
-            let nulled_erased = |t: &Type| {
-                matches!(t, Type::Nullable(inner, _) if matches!(&**inner, Type::Named(r) if erased(r)))
-            };
-            types.for_each(|t| {
-                t.walk(&mut |t| open |= matches!(t, Type::Named(r) if rowless(r)) || nulled_erased(t))
-            });
+            types.for_each(|t| t.walk(&mut |t| open |= matches!(t, Type::Named(r) if rowless(r))));
             if open {
                 unread.push(js_name(m).to_string());
                 return None;
@@ -1687,18 +1671,32 @@ mod tests {
     fn inherited_ref_builder_preserves_the_nullable_type_argument() {
         let out = erased(
             "interface RefObject<T> { get current(): T; }
-             type Ref<T> = Any | RefObject<T!>;
+             enum Ref { RefObject(RefObject<Any!>); Any(Any); }
              interface RefAttributes<T> { @js(object) new();
-                get ref(): Ref<T>?; set ref(value: union Ref<T>!); }
+                get ref(): Ref?; set ref(value: union Ref!); }
              interface ClassAttributes<T> extends RefAttributes<T> { @js(object) new(); }",
         );
         has(
             &out,
             &[
-                "val: &RefObject<JsNullable<T>>",
-                "pub fn ref_with_ref_object(self, val: &RefObject<JsNullable<JsValue>>) -> Self { self.inner.set_ref_with_ref_object(val); self }",
+                "val: &RefObject<JsNullable<JsValue>>",
+                "impl<T: ::wasm_bindgen::JsGeneric> ClassAttributesBuilder<T> { pub fn ref_(self, val: &RefObject<JsNullable<JsValue>>) -> Self { self.inner.set_ref(val); self }",
             ],
         );
+    }
+
+    #[test]
+    fn inherited_lifecycle_builder_preserves_function_nullability() {
+        let out = erased(
+            "interface Lifecycle<S> { @js(object) new();
+             get snapshot(): (fn() -> S!)?; set snapshot(value: fn() -> S!);
+             get update(): fn(S?)?; set update(value: fn(S?)); }
+             interface Component extends Lifecycle<Any> { @js(object) new(); }",
+        );
+        has(&out, &[
+            "pub fn snapshot(self, val: &Function<fn() -> JsNullable<JsValue>>) -> Self",
+            "pub fn update(self, val: &Function<fn(JsOption<JsValue>) -> Undefined>) -> Self",
+        ]);
     }
 
     #[test]

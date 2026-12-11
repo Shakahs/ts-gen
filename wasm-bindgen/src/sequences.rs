@@ -25,6 +25,107 @@ pub(crate) fn is_js_value(t: &TokenStream) -> bool {
     t.to_string() == "JsValue"
 }
 
+/// A payload enum array keeps its Rust types. Only the private import
+/// receives JS values, because wasm-bindgen has no sequence glue for the enum.
+#[derive(Clone)]
+pub(crate) struct EnumArray {
+    undefined: bool,
+    null: bool,
+    element_undefined: bool,
+    element_null: bool,
+    mono: bool,
+}
+
+impl EnumArray {
+    pub(crate) fn argument(&self, name: &syn::Ident) -> TokenStream {
+        let convert = quote! { ::wasm_bindgen::JsValue::from(::core::clone::Clone::clone(value)) };
+        let null = quote! { ::wasm_bindgen::JsValue::NULL };
+        let undefined = quote! { ::wasm_bindgen::JsValue::UNDEFINED };
+        let element = match (self.element_undefined, self.element_null) {
+            (false, false) => convert,
+            // Mono arguments use ElemArg for a null-only element, even
+            // when the outer slice is optional.
+            (false, true) if self.mono => quote! {
+                value.as_ref().into_option().map_or(#null, |value| #convert)
+            },
+            (false, true) => quote! { value.as_ref().map_or(#null, |value| #convert) },
+            (true, false) => quote! { value.as_ref().map_or(#undefined, |value| #convert) },
+            (true, true) if self.mono => quote! {
+                value.as_ref().into_option().map_or(#null, |value| {
+                    value.as_ref().map_or(#undefined, |value| #convert)
+                })
+            },
+            (true, true) => quote! {
+                value.as_ref().map_or(#undefined, |value| {
+                    value.as_ref().into_option().map_or(#null, |value| #convert)
+                })
+            },
+        };
+        let values = quote! { values.iter().map(|value| #element).collect::<Vec<_>>() };
+        if self.undefined {
+            quote! { #name.map(|values| #values) }
+        } else {
+            quote! { { let values = #name; #values } }
+        }
+    }
+
+    pub(crate) fn raw_argument(&self) -> TokenStream {
+        if self.undefined {
+            quote! { Option<&[::wasm_bindgen::JsValue]> }
+        } else {
+            quote! { &[::wasm_bindgen::JsValue] }
+        }
+    }
+
+    pub(crate) fn borrow_argument(&self, name: &syn::Ident) -> TokenStream {
+        if self.undefined {
+            quote! { #name.as_deref() }
+        } else {
+            quote! { &#name }
+        }
+    }
+
+    pub(crate) fn raw_result(&self) -> TokenStream {
+        let array = quote! { Vec<::wasm_bindgen::JsValue> };
+        match (self.undefined, self.null) {
+            (false, false) => array,
+            (true, true) if self.mono => quote! { Nullable<Option<#array>> },
+            (true, true) => quote! { Option<Nullable<#array>> },
+            _ => quote! { Option<#array> },
+        }
+    }
+
+    pub(crate) fn read(&self) -> TokenStream {
+        let convert = quote! {
+            ::wasm_bindgen::convert::TryFromJsValue::try_from_js_value(value)
+                .unwrap_or_else(|_| ::wasm_bindgen::throw_str("Invalid enum value in JavaScript array"))
+        };
+        let element = match (self.element_undefined, self.element_null) {
+            (false, false) => convert,
+            (false, true) => quote! { if value.is_null() { None } else { Some(#convert) } },
+            (true, false) => quote! {
+                if value.is_undefined() || value.is_null() { None } else { Some(#convert) }
+            },
+            (true, true) if self.mono => quote! {
+                if value.is_null() { Nullable::Null }
+                else if value.is_undefined() { Nullable::Value(None) }
+                else { Nullable::Value(Some(#convert)) }
+            },
+            (true, true) => quote! {
+                if value.is_undefined() { None }
+                else if value.is_null() { Some(Nullable::Null) }
+                else { Some(Nullable::Value(#convert)) }
+            },
+        };
+        let values = quote! { values.into_iter().map(|value| #element).collect() };
+        match (self.undefined, self.null) {
+            (false, false) => quote! { { let values = v; #values } },
+            (true, true) => quote! { v.map(|values| values.map(|values| #values)) },
+            _ => quote! { v.map(|values| #values) },
+        }
+    }
+}
+
 /// The position of a type inside a built-in container written at `pos`:
 /// under mono an argument's string leaves take any string.
 pub(crate) fn inside(pos: Pos, mono: bool) -> Pos {
@@ -35,6 +136,21 @@ pub(crate) fn inside(pos: Pos, mono: bool) -> Pos {
 }
 
 impl<'a> Gen<'a> {
+    pub(crate) fn payload_enum_array(&self, t: &Type, cx: &Context<'_>) -> Option<EnumArray> {
+        let (core, undefined, null) = self.symbols.empties(t, cx);
+        let (Type::Array(elem) | Type::ArrBox(elem)) = self.symbols.head(&core, cx) else {
+            return None;
+        };
+        let (elem, element_undefined, element_null) = self.symbols.empties(&elem, cx);
+        self.is_payload_enum(&elem, cx).then_some(EnumArray {
+            undefined,
+            null,
+            element_undefined,
+            element_null,
+            mono: self.options.experimental_generic_mono,
+        })
+    }
+
     /// `fn(P…) -> R` as wasm-bindgen's typed `Function`. One with a rest
     /// parameter, or that states no type, is the untyped `Function`.
     pub(crate) fn function(
@@ -45,10 +161,20 @@ impl<'a> Gen<'a> {
         pos: Pos,
     ) -> Result<TokenStream, Unbound> {
         let mut params = Vec::new();
+        let function_type = |t: &Type| match t {
+            Type::Nullable(inner, null) if matches!(&**inner, Type::Any) => {
+                if *null {
+                    Ok(quote! { JsNullable<JsValue> })
+                } else {
+                    Ok(quote! { JsOption<JsValue> })
+                }
+            }
+            _ => self.ty(t, cx, at, Pos::Inner),
+        };
         for p in f.params.iter().take(8) {
-            params.push(self.ty(p, cx, at, Pos::Inner)?);
+            params.push(function_type(p)?);
         }
-        let ret = self.ty(&f.result, cx, at, Pos::Inner)?;
+        let ret = function_type(&f.result)?;
         let untyped = f.rest || params.iter().chain([&ret]).all(is_js_value);
         Ok(handle(
             match untyped {
@@ -153,10 +279,8 @@ impl<'a> Gen<'a> {
             // a `null` alone, which is read as absent. So is a buffer's,
             // which is written as it is read.
             Pos::Elem | Pos::ElemArg
-                if mono
-                    && (self.is_enum(&core, cx)
-                        || self.is_buffer(&core, cx)
-                        || self.enum_union(&core, cx).is_some()) =>
+                if self.is_payload_enum(&core, cx)
+                    || mono && (self.is_enum(&core, cx) || self.is_buffer(&core, cx)) =>
             {
                 let inner = match self.is_buffer(&core, cx) {
                     true => self.ty(&core, cx, at, Pos::Elem)?,
@@ -716,8 +840,8 @@ mod tests {
         )
         .expect("the IR parses");
         let options = GenerateOptions::new().roots(vec![ts_gen_abi::surface::Root::Ir]);
-        let (out, _) = crate::generate_from_ir(ir, Some("maps"), |_| {}, &options)
-            .expect("the IR generates");
+        let (out, _) =
+            crate::generate_from_ir(ir, Some("maps"), |_| {}, &options).expect("the IR generates");
         has(&out, "pub type Map = RenderedMap;");
         has(&out, "-> ::js_sys::Map<JsString, JsValue>;");
     }
@@ -823,24 +947,24 @@ mod tests {
     }
 
     #[test]
-    fn an_enum_element_that_can_be_empty_is_in_the_carrier_under_mono_and_any_value_without() {
+    fn a_payload_enum_array_preserves_element_empties() {
         let ir = "ir 1;\nenum U { Flag(bool); Number(f64); }\n\
                   b(p: arr<U?>, q: arr<U!>, r: arr<U?!>);\nc(): arr<U?>;\nd(): arr<U!>;\ne(): arr<U?!>;";
         let out = rust(ir, &mono());
         has(
             &out,
-            "pub fn b(p: &[Option<U>], q: &[Nullable<U>], r: &[Nullable<Option<U>>]);",
+            "pub fn b(p: &[Option<U>], q: &[Nullable<U>], r: &[Nullable<Option<U>>])",
         );
-        has(&out, "pub fn c() -> Vec<Option<U>>;");
+        has(&out, "pub fn c() -> Vec<Option<U>>");
         // A `null` alone is read as absent.
-        has(&out, "pub fn d() -> Vec<Option<U>>;");
-        has(&out, "pub fn e() -> Vec<Nullable<Option<U>>>;");
+        has(&out, "pub fn d() -> Vec<Option<U>>");
+        has(&out, "pub fn e() -> Vec<Nullable<Option<U>>>");
         let out = rust(ir, &GenerateOptions::new());
         has(
             &out,
-            "pub fn b(p: &[JsValue], q: &[JsValue], r: &[JsValue]);",
+            "pub fn b(p: &[Option<U>], q: &[Option<U>], r: &[Option<Nullable<U>>])",
         );
-        has(&out, "pub fn c() -> Vec<JsValue>;");
+        has(&out, "pub fn c() -> Vec<Option<U>>");
     }
 
     #[test]
@@ -851,7 +975,7 @@ mod tests {
         let out = rust(ir, &mono());
         has(
             &out,
-            "p: Option<&[Nullable<Buffer>]>,\n        q: Option<&[Nullable<Level>]>,\n        s: Option<&[Nullable<U>]>,\n        t: Option<&[JsNullable<JsString>]>,",
+            "p: Option<&[Nullable<Buffer>]>,\n    q: Option<&[Nullable<Level>]>,\n    s: Option<&[Nullable<U>]>,\n    t: Option<&[JsNullable<JsString>]>,",
         );
     }
 }

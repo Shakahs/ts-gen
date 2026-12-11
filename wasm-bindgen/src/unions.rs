@@ -449,7 +449,7 @@ mod tests {
     }
 
     #[test]
-    fn an_argument_borrows_its_enum_which_converts_from_each_source_of_a_payload() {
+    fn an_argument_owns_its_enum_which_converts_from_each_source_of_a_payload() {
         let ir = "ir 1;\nclass Day {}\nenum DayLike { Day(Day); Text(str); @js(\"none\") None; Number(f64); }\ninterface Cal { find(day: DayLike, other: DayLike?): DayLike; set day(value: DayLike); }";
         for options in [GenerateOptions::new(), mono()] {
             let out = rust(ir, &options);
@@ -470,8 +470,8 @@ mod tests {
             // A literal converts from nothing.
             let conversions = out.matches("impl ::core::convert::From<").count();
             assert_eq!(conversions, sources.len(), "{out}");
-            has(&out, "day: &DayLike, other: Option<&DayLike>)");
-            has(&out, "val: &DayLike)");
+            has(&out, "day: DayLike, other: Option<DayLike>)");
+            has(&out, "val: DayLike)");
             assert!(!out.contains("Into<"), "{out}");
         }
     }
@@ -501,14 +501,14 @@ mod tests {
     }
 
     #[test]
-    fn a_union_parameter_passes_a_literal_arm_and_borrows_an_enum_that_is_an_arm() {
+    fn a_union_parameter_passes_a_literal_arm_and_passes_an_enum_arm_by_value() {
         check(
             "ir 1;\nclass Leaf {}\nenum Inner { @js(\"a\") A; Number(f64); }\nenum Outer { Inner(Inner); Leaf(Leaf); }\nenum Deep { @js(\"z\") Z; Outer(Outer); }\nnest(p: union Outer, q: union Deep);\nread(): Deep;",
             &GenerateOptions::new(),
             &[
-                "pub fn nest(p: &Inner, q: &Outer);",
-                "pub fn nest_with_leaf(p: &Leaf, q: &Outer);",
-                "pub fn nest_z(p: &Inner) {\n    __nest_z(p, \"z\")\n}",
+                "pub fn nest(p: Inner, q: Outer);",
+                "pub fn nest_with_leaf(p: &Leaf, q: Outer);",
+                "pub fn nest_z(p: Inner) {\n    __nest_z(p, \"z\")\n}",
                 "pub fn nest_z_with_leaf(p: &Leaf) {\n    __nest_z_with_leaf(p, \"z\")\n}",
                 "pub enum Outer {\n    A = \"a\",\n    F64(f64),\n    Leaf(Leaf),\n}",
                 "pub enum Deep {\n    Z = \"z\",\n    A = \"a\",\n    F64(f64),\n    Leaf(Leaf),\n}",
@@ -662,7 +662,7 @@ mod tests {
             &[
                 "pub static mode: Mode;",
                 "pub static pick: Option<Nullable<Pick>>;",
-                "pub static picks: Vec<Pick>;",
+                "pub fn picks() -> Vec<Pick>",
             ],
         );
         check(ir, &mono(), &["pub static pick: Nullable<Option<Pick>>;"]);

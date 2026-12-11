@@ -9,7 +9,7 @@
 //! don't fit are a number, and the rest any value, a throws enum among
 //! them.
 //!
-//! An enum of payloads is read as itself, borrowed as an argument, held
+//! An enum of payloads is read as itself, passed by value as an argument, held
 //! by a list, and converts `From` each Rust type that gives a payload.
 
 use std::collections::HashMap;
@@ -472,6 +472,16 @@ impl<'a> Gen<'a> {
         }
     }
 
+    /// Whether Rust emits a payload enum for this type, rather than an alias.
+    pub(crate) fn is_payload_enum(&self, t: &Type, cx: &Context<'_>) -> bool {
+        self.named_enum(&self.symbols.head(t, cx), cx)
+            .is_some_and(|(loc, e)| {
+                !self.reading_enum(&loc)
+                    && self.payload_arms(&loc, e.lib, e.decl).is_some()
+                    && self.sole_arm(&loc, e.lib, e.decl).is_none()
+            })
+    }
+
     /// Why no binding takes the `union` parameter `p`, written in `cx`,
     /// where it is of an enum with an arm no binding states: that arm's
     /// type has none, or the arm isn't one type.
@@ -586,16 +596,16 @@ mod tests {
     }
 
     #[test]
-    fn an_enum_of_payloads_is_read_as_itself_and_borrowed_as_an_argument() {
+    fn an_enum_of_payloads_is_passed_and_returned_by_value() {
         let out = check(
             &format!("{PAYLOADS}m(x: E, y: Wide, z: Mixed?): Child;\nmaybe(x: E!): E?;\nget all(): arr<E>;"),
             &[
-                "pub fn m(x: &E, y: f64, z: Option<&Mixed>) -> Child;",
-                "pub fn maybe(x: &E) -> Option<E>;",
+                "pub fn m(x: E, y: f64, z: Option<Mixed>) -> Child;",
+                "pub fn maybe(x: E) -> Option<E>;",
                 "pub enum E {\n    String(String),\n    Foo(Foo),\n}",
                 "pub enum Child {\n    String(String),\n    Foo(Foo),\n    Bar(Bar),\n}",
                 "pub enum Mixed {\n    A = \"a\",\n    F64(f64),\n}",
-                "pub static all: Vec<E>;",
+                "pub fn all() -> Vec<E>",
             ],
         );
         assert!(!out.contains("enum Wide"), "{out}");
@@ -620,10 +630,10 @@ mod tests {
                 "pub enum ModeKind {\n    Bool(bool),\n    X = \"x\",\n    Y = \"y\",\n}",
                 "pub enum DigitsKind {\n    Auto = \"auto\",\n    F64(f64),\n}",
                 "pub fn mode(this: &Toggle) -> ModeKind;",
-                "pub fn set_mode(this: &Toggle, val: &ModeKind);",
+                "pub fn set_mode(this: &Toggle, val: ModeKind);",
                 "pub fn digits(this: &Toggle) -> Option<DigitsKind>;",
-                "pub fn set_digits(this: &Toggle, val: &DigitsKind);",
-                "pub fn new(mode: &ModeKind) -> Toggle {",
+                "pub fn set_digits(this: &Toggle, val: DigitsKind);",
+                "pub fn new(mode: ModeKind) -> Toggle {",
                 "impl ::core::convert::From<bool> for ModeKind {",
                 "impl ::core::convert::From<f64> for DigitsKind {",
                 // Literals of one primitive are that primitive.
@@ -662,8 +672,8 @@ mod tests {
             ir,
             &[
                 "#[wasm_bindgen(private, fallback)]\n#[derive(Clone, Debug)]\npub enum Rel {\n    Zoned(Zoned),\n    String(String),\n    Day(Day),\n    Mode(Mode),\n    Object(Object),\n}",
-                "pub fn rel(x: &ZL) -> Rel;",
-                "pub fn rel_with_dl(x: &DL) -> Rel;",
+                "pub fn rel(x: ZL) -> Rel;",
+                "pub fn rel_with_dl(x: DL) -> Rel;",
             ],
         );
         assert!(!out.contains("ZL(ZL)"), "{out}");
@@ -717,7 +727,7 @@ mod tests {
         check(
             &format!("{PAYLOADS}enum Tree {{ Leaf(str); Fork(arr<Tree>); }}\nenum Loop {{ A(Loop); }}\ngrow(x: Tree): Tree?;\nturn(x: Loop?): Loop;"),
             &[
-                "pub fn grow(x: &Tree) -> Option<Tree>;",
+                "pub fn grow(x: Tree) -> Option<Tree>;",
                 "pub enum Tree {\n    String(String),\n    VecOfTree(Vec<JsValue>),\n}",
                 "pub fn turn(x: Option<&JsValue>) -> JsValue;",
                 "pub type Loop = JsValue;",
@@ -790,8 +800,8 @@ mod tests {
                 "pub fn style(this: &C, s: NumberFormatOptionsStyle) -> Option<NumberFormatOptionsStyle>;",
                 "pub fn digits(this: &C, d: FractionalDigitsKind);",
                 "pub fn prim(this: &C) -> ToPrimitiveKind;",
-                "pub fn take(this: &C, p: &str, c: &CompareFnKind);",
-                "pub fn take_with_f64(this: &C, p: f64, c: &CompareFnKind);",
+                "pub fn take(this: &C, p: &str, c: CompareFnKind);",
+                "pub fn take_with_f64(this: &C, p: f64, c: CompareFnKind);",
                 "pub fn again(s: NumberFormatOptionsStyle);",
                 "#[wasm_bindgen(private)]\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum NumberFormatOptionsStyle {\n    Decimal = \"decimal\",\n    Percent = \"percent\",\n    Currency = \"currency\",\n    Unit = \"unit\",\n}",
                 "#[repr(u32)]\npub enum FractionalDigitsKind {\n    Zero = 0u32,",

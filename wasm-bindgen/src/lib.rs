@@ -204,7 +204,8 @@ fn rustfmt(code: &str) -> anyhow::Result<String> {
     use std::io::Write;
     use std::process::{Command, Stdio};
 
-    let mut child = match Command::new("rustfmt")
+    let formatter = std::env::var_os("RUSTFMT").unwrap_or_else(|| "rustfmt".into());
+    let mut child = match Command::new(formatter)
         .arg("--edition=2021")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
