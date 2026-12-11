@@ -266,7 +266,7 @@ impl<'a> Gen<'a> {
     }
 
     /// An enum that is no unit enum, named `path`, at `pos`: itself where
-    /// it crosses as its value, borrowed as a parameter, and any value
+    /// it crosses as its value, including as a parameter, and any value
     /// elsewhere. One whose arms are all one Rust type is that type. One of numbers that don't fit is a number, and one with
     /// an arm no binding states any value.
     #[allow(clippy::too_many_arguments)]
@@ -291,8 +291,7 @@ impl<'a> Gen<'a> {
             return self.ty(&one, &Context::default(), at, pos);
         }
         Ok(match pos {
-            Pos::Ret | Pos::RetJs | Pos::Arg | Pos::Opt => handle(path, pos),
-            Pos::Elem | Pos::ElemArg => path,
+            Pos::Ret | Pos::RetJs | Pos::Arg | Pos::Opt | Pos::Elem | Pos::ElemArg => path,
             _ => any,
         })
     }

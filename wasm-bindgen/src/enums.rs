@@ -10,7 +10,7 @@
 //! numbers that don't fit a number, and booleans a boolean. Any other
 //! is any value, a throws enum among them.
 //!
-//! An enum of payloads is read as itself, borrowed as an argument, held
+//! An enum of payloads is read as itself, passed by value as an argument, held
 //! by a list, and converts `From` each Rust type that gives a payload.
 
 use std::collections::HashMap;
@@ -653,6 +653,16 @@ impl<'a> Gen<'a> {
         union::with_flat(&self.symbols, t, cx, union::valued).flatten() == Some(true)
     }
 
+    /// Whether Rust emits a payload enum for this type, rather than an alias.
+    pub(crate) fn is_payload_enum(&self, t: &Type, cx: &Context<'_>) -> bool {
+        self.named_enum(&self.symbols.head(t, cx), cx)
+            .is_some_and(|(loc, e)| {
+                !self.reading_enum(&loc)
+                    && self.payload_arms(&loc, e.lib, e.decl).is_some()
+                    && self.sole_arm(&loc, e.lib, e.decl).is_none()
+            })
+    }
+
     /// The arms of the enum of payloads the type `t`, written in `cx`,
     /// names under its empties, as a union under them: read from any
     /// context.
@@ -807,7 +817,7 @@ mod tests {
                 "pub enum E {\n    String(String),\n    Foo(Foo),\n}",
                 "pub enum Child {\n    String(String),\n    Foo(Foo),\n    Bar(Bar),\n}",
                 "pub enum Mixed {\n    A = \"a\",\n    F64(f64),\n}",
-                "pub fn all() -> Vec<E>;",
+                "pub fn all() -> Vec<E>",
             ],
         );
         assert!(!out.contains("enum Wide"), "{out}");

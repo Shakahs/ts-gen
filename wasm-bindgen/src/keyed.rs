@@ -550,7 +550,7 @@ mod tests {
             "pub fn on(r#type: &str, handler: &Function<fn(Signal) -> Undefined>);",
         );
         has(&out, "pub fn last(r#type: &str) -> SignalsKind;");
-        has(&out, "pub fn put(r#type: &str, value: &SignalsKind);");
+        has(&out, "pub fn put(r#type: &str, value: SignalsKind);");
         has(&out, "pub fn set(r#type: &str, value: &Signal);");
         // A marker's value casts to a handle, which an enum isn't.
         has(

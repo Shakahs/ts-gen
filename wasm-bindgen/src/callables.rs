@@ -159,7 +159,16 @@ impl<'a> Gen<'a> {
                         }
                         _ => None,
                     };
-                    Slot::param(&a.name, hoisted.unwrap_or_else(|| ty.clone()), mode)
+                    Slot {
+                        // Spread arguments already use wasm-bindgen's
+                        // JsValue slice and do not cross as an array.
+                        enum_array: if a.rest {
+                            None
+                        } else {
+                            self.payload_enum_array(&a.arm.ty, cx)
+                        },
+                        ..Slot::param(&a.name, hoisted.unwrap_or_else(|| ty.clone()), mode)
+                    }
                 }
                 // The import takes a string constant as it takes any string.
                 Given::Const(value @ ts_gen_abi::ir::Literal::Str(_)) => Slot {
@@ -181,7 +190,12 @@ impl<'a> Gen<'a> {
             (MemberKind::Method(_) | MemberKind::Get(_), result) => self.bytes(result, cx)?,
             _ => None,
         };
-        let wrapped = wrappers::Function::wrapped(&params) || bytes.is_some();
+        let enum_result = match &m.result {
+            Type::Future(awaited, _) if !held => self.payload_enum_array(awaited, cx),
+            t => self.payload_enum_array(t, cx),
+        };
+        let wrapped =
+            wrappers::Function::wrapped(&params) || bytes.is_some() || enum_result.is_some();
         let variadic = v.args.iter().any(|a| a.rest).then(|| quote! { variadic });
         let of_type: &[TypeParam] = match owner {
             Owner::Type { tparams, .. } => tparams,
@@ -272,14 +286,28 @@ impl<'a> Gen<'a> {
         // A result read as bytes keeps its handle in a twin, which stands
         // before the import the bytes are read from.
         let emit = |f: Function<'_>| {
-            let Some((_, bytes)) = bytes.as_ref().filter(|_| f.value.is_some()) else {
-                return emit_one(f, None);
-            };
             let text = |t: &Option<TokenStream>| t.as_ref().map(ToString::to_string);
             let catch = text(&f.ret) != text(&f.value);
             let caught = |v: &TokenStream| match catch {
                 true => quote! { Result<#v, #error> },
                 false => v.clone(),
+            };
+            if let Some(array) = enum_result.as_ref().filter(|_| f.value.is_some()) {
+                let read = wrappers::Read {
+                    ret: f.ret.clone().expect("an array is returned"),
+                    value: array.read(),
+                    caught: catch,
+                };
+                return emit_one(
+                    Function {
+                        ret: Some(caught(&array.raw_result())),
+                        ..f
+                    },
+                    Some(read),
+                );
+            }
+            let Some((_, bytes)) = bytes.as_ref().filter(|_| f.value.is_some()) else {
+                return emit_one(f, None);
             };
             let twin = Function {
                 attrs: f.attrs.clone(),

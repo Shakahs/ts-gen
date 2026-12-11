@@ -2554,7 +2554,7 @@ declare module "m" {
 
 #[test]
 fn a_provided_class_is_rooted_past_an_alias_of_its_name() {
-    let (module, mut gctx) = crate::parse_source(
+    let text = ir_providing(
         r#"
 type Shared = Registry;
 declare namespace Scoped {
@@ -2562,21 +2562,8 @@ declare namespace Scoped {
   function shared(): Shared;
 }
 "#,
-        None,
-    )
-    .unwrap();
-    let side = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/tests/fixtures/side/export-class.d.ts"
+        "export declare class Registry { static create(): Registry; readonly size: number; }",
     );
-    let mut provides = crate::provides::resolve(side, &module, &mut gctx).unwrap();
-    provides.fns.clear();
-    provides.classes.retain(|c| c.decl.name == "Registry");
-    let opts = Options {
-        provides,
-        ..Options::default()
-    };
-    let text = printed(&lower_with(&module, &gctx, &opts));
     assert!(text.contains("shared(): .Registry throws;"), "{text}");
     assert!(text.contains("\n  type Registry = str;\n"), "{text}");
 }
@@ -2820,6 +2807,20 @@ fn a_lookup_states_no_generic_class_its_values_share() {
         ],
     );
     assert_eq!(enums(&text), [""; 0], "{text}");
+}
+
+#[test]
+fn a_lookup_preserves_shared_ancestor_type_arguments() {
+    let text = ir("declare class EventBase<T> { value: T }
+declare class ForwardEvent<T> extends EventBase<T> {}
+declare class StartEvent extends ForwardEvent<string> {}
+declare class StopEvent extends EventBase<string> {}
+interface EventMap { start: StartEvent; stop: StopEvent }
+declare function event<K extends keyof EventMap>(key: K): EventMap[K];");
+    assert_lines(
+        &text,
+        &["event<K in keyof EventMap>(key: K): EventMap[K] = EventBase<Str> throws;"],
+    );
 }
 
 /// What a lookup by a key left open reads as: the one type its

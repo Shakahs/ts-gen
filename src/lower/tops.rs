@@ -84,9 +84,7 @@ fn named(path: abi::Path) -> abi::Type {
 
 /// The nearest class or interface every one of `values`, each readable
 /// from any context, is or extends, where one is narrower than `Object`.
-/// A generic one is no type without its arguments, which the values may
-/// not share, so it is passed over.
-fn shared_ancestor(sym: &Symbols<'_>, values: &[abi::Type]) -> Option<abi::Path> {
+fn shared_ancestor(sym: &Symbols<'_>, values: &[abi::Type]) -> Option<abi::Type> {
     let root = Context::default();
     let mut chains = Vec::new();
     for v in values {
@@ -98,17 +96,44 @@ fn shared_ancestor(sym: &Symbols<'_>, values: &[abi::Type]) -> Option<abi::Path>
         if !class {
             return None;
         }
-        let mut chain = vec![sym.absolute_path(&r.path, &root)];
-        chain.extend(keyed::ancestors(sym, &r.path, &root));
+        let mut chain = vec![v.clone()];
+        let mut start = 0;
+        for _ in 0..32 {
+            let end = chain.len();
+            if start == end {
+                break;
+            }
+            for index in start..end {
+                let abi::Type::Named(current) = &chain[index] else {
+                    continue;
+                };
+                let Some((_, TypeDecl::Class(class))) = sym.resolve_decl(&current.path, &root)
+                else {
+                    continue;
+                };
+                let inner = sym.inside(&current.path, &root)?.with_class(class);
+                let subst = class
+                    .tparams
+                    .iter()
+                    .map(|p| p.name.as_str())
+                    .zip(current.args.iter().cloned())
+                    .collect();
+                for parent in class.extends.iter().chain(&class.implements) {
+                    let ty = sym.absolute(&abi::Type::Named(parent.clone()), &inner, &subst);
+                    if !chain.contains(&ty) {
+                        chain.push(ty);
+                    }
+                }
+            }
+            start = end;
+        }
         chains.push(chain);
     }
     let (first, rest) = chains.split_first()?;
-    let plain = |p: &abi::Path| match sym.resolve(p, &root) {
-        Some(Target::Decl(_, TypeDecl::Class(c))) => c.tparams.is_empty(),
-        _ => true,
+    let shared = |p: &&abi::Type| {
+        rest.iter().all(|c| c.contains(p))
+            && !matches!(p, abi::Type::Named(r) if r.path.segments == ["Object"])
     };
-    let shared =
-        |p: &&abi::Path| rest.iter().all(|c| c.contains(p)) && p.segments != ["Object"] && plain(p);
     first.iter().find(shared).cloned()
 }
 
@@ -277,7 +302,7 @@ impl<'a> Tops<'a> {
             _ if values.contains(&T::Any) => return T::Any,
             [one] => self.written(one, cx),
             _ => match shared_ancestor(sym, &values) {
-                Some(class) => self.written(&named(class), cx),
+                Some(class) => self.written(&class, cx),
                 None => self.kind(t, &values, cx),
             },
         };

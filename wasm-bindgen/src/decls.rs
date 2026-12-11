@@ -759,29 +759,20 @@ impl<'a> Gen<'a> {
         // One set of bindings for each name the module exports it under.
         for form in self.forms(m, at) {
             let module = at.module.map(Into::into);
-            let import_value = at.module.is_some()
-                && at.module == self.lib_name
-                && at.ns.is_empty()
-                && self.options.import_values.contains(&form.js);
             let setter = matches!(m.kind, MemberKind::Set(_));
             let value = Value::of(m);
-            let key = Key::Value(module, self.js_namespace(at), form.js, value);
-            // A redeclared variable is bound once.
-            if (import_value || value == Value::Variable) && !scope.first(&key, setter) {
+            if let Some(component) = self.component_value(&form.js, at) {
+                let key = Key::Value(module, self.js_namespace(at), form.js, Value::Variable);
+                if scope.first(&key, false) {
+                    root.at(&path).entries.push(Entry::Item(component));
+                }
                 continue;
             }
-            // A component may be a function or a React object (e.g. forwardRef).
-            // Keep its original signature in the surface so its props still emit.
-            let value = import_value.then(|| Member {
-                kind: MemberKind::Get(m.kind.name().unwrap_or_default().to_owned()),
-                params: Vec::new(),
-                tparams: Vec::new(),
-                result: Type::Any,
-                throws: None,
-                ..m.clone()
-            });
-            let value = value.as_ref().map(|value| [value]);
-            let set = value.as_ref().map_or(set, |value| value.as_slice());
+            let key = Key::Value(module, self.js_namespace(at), form.js, value);
+            // A redeclared variable is bound once.
+            if value == Value::Variable && !scope.first(&key, setter) {
+                continue;
+            }
             // Each binding of a function stands in a block of its own.
             let owner = Owner::Free;
             // A keyed twin follows every binding of the set.
@@ -1060,14 +1051,18 @@ impl<'a> Gen<'a> {
     /// by passing the class, as a function component is by its function.
     fn class_value(&self, c: &Class, at: &At<'_>) -> Option<TokenStream> {
         let js = self.js_name(&at.loc(&c.name));
+        self.component_value(&js, at)
+    }
+
+    fn component_value(&self, js: &str, at: &At<'_>) -> Option<TokenStream> {
         let selected = at.module.is_some()
             && at.module == self.lib_name
             && at.ns.is_empty()
-            && self.options.import_values.contains(&js);
+            && self.options.import_values.iter().any(|name| name == js);
         if !selected {
             return None;
         }
-        let id = ident(&naming::snake_ident(&js));
+        let id = ident(&naming::snake_ident(js));
         let items = quote! {
             #[allow(non_upper_case_globals)]
             #[wasm_bindgen(thread_local_v2, js_name = #js)]

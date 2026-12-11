@@ -3471,7 +3471,7 @@ socket.add_event_listener("message", &on_event)?; // fn(Event), as before
 * A member keeps the plain name alone where the twin couldn't state it:
   a keyed return, a chained or literal index
   (`AiModelList[Name]["inputs"]`), an argument whose index states an
-  enum, which a marker's value doesn't cast to (`value: &SizesKind`), a
+  enum, which a marker's value doesn't cast to (`value: SizesKind`), a
   literal-keyed overload, a member
   of a declared module or namespace, and a callable that already has a
   `_typed` twin for an uninferrable parameter.
@@ -4580,6 +4580,10 @@ pub enum R2BucketHeadResult {
 An enum with a payload holds a `String` or a JS handle, so it derives
 `Clone, Debug`, where a [string or numeric enum](#string-and-numeric-enums)
 is a plain value deriving `Debug, Clone, Copy, PartialEq, Eq`.
+wasm-bindgen passes a payload enum by value. Generated wrappers keep
+payload enums in public array signatures and convert the elements at the
+private import. Invalid values from JavaScript fail checked conversion.
+An imported variable holding such an array is exposed as a getter function.
 
 #### One variant
 

@@ -2599,6 +2599,9 @@ reads where the key is erased, `M[K] = T`, from the properties it reads:
 | anything else | an enum of them | `SignalMap[K] = SignalMapKind` |
 | any value among them, or none | `Any` | `Open[K] = Any` |
 
+A generic ancestor is common only when its instantiated arguments agree.
+Arguments are substituted through each inheritance level before comparison.
+
 ```ts
 interface SignalMap { abort: Signal; halt: Halt; later?: Signal }
 declare function on<K extends keyof SignalMap>(k: K): SignalMap[K];

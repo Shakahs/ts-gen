@@ -2285,7 +2285,7 @@ mod tests {
             &[
                 "pub fn mode() -> Mode;",
                 "pub fn pick() -> Option<Nullable<Pick>>;",
-                "pub fn picks() -> Vec<Pick>;",
+                "pub fn picks() -> Vec<Pick>",
             ],
         );
         check(ir, &mono(), &["pub fn pick() -> Nullable<Option<Pick>>;"]);

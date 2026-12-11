@@ -256,13 +256,16 @@ mod tests {
     }
 
     #[test]
-    fn a_list_of_an_enum_of_payloads_holds_the_enum_in_either_mode() {
+    fn a_payload_enum_array_keeps_its_elements_typed_in_either_mode() {
         let ir = "ir 1;\nenum Part { Bytes(buffer); Blob(Blob); Text(str); }\nclass Blob { static a(parts: arr<Part>); static b(parts: arr<Part>?, n: f64); static c(): arr<Part>; }";
         for options in [GenerateOptions::new(), mono()] {
             let out = rust(ir, &options);
-            has(&out, "pub fn a(parts: &[Part]);");
-            has(&out, "pub fn b(parts: Option<&[Part]>, n: f64);");
-            has(&out, "pub fn c() -> Vec<Part>;");
+            has(&out, "pub fn a(parts: &[Part])");
+            has(&out, "pub fn b(parts: Option<&[Part]>, n: f64)");
+            has(&out, "pub fn c() -> Vec<Part>");
+            has(&out, "fn __a(parts: &[::wasm_bindgen::JsValue]);");
+            has(&out, "fn __c() -> Vec<::wasm_bindgen::JsValue>;");
+            assert!(!out.contains("pub fn __"), "{out}");
         }
     }
 
