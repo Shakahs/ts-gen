@@ -292,6 +292,10 @@ pub(crate) struct Names {
     values: HashMap<Vec<String>, Scope>,
     /// The statics each Rust module declares.
     statics: HashMap<Vec<String>, Vec<String>>,
+    /// The types a `module` block declares in the crate's root module, by
+    /// the name they are declared under: React's `MouseEvent<T>`, beside
+    /// which the DOM's `MouseEvent` can't be brought in by its name.
+    root_types: HashSet<String>,
     empty: Scope,
 }
 
@@ -360,6 +364,22 @@ impl Names {
         }
         let ns: Vec<String> = at.ns.iter().map(|s| s.to_string()).collect();
         let module = self.rust_mod(gen, at.module, &ns);
+        if at.module.is_some() && module.is_empty() {
+            for d in items {
+                let name = match d {
+                    Decl::Class(c) => &c.name,
+                    Decl::Enum(e) => &e.name,
+                    Decl::Alias(a) => &a.name,
+                    _ => continue,
+                };
+                let location = at.loc(name);
+                let declared = self.types.get(&location).unwrap_or(name);
+                self.root_types.insert(declared.clone());
+                if let Some(aliases) = self.aliases.get(&location) {
+                    self.root_types.extend(aliases.iter().cloned());
+                }
+            }
+        }
         let namespace = self.js_namespace(gen, at);
         for d in items {
             match d {
@@ -545,6 +565,12 @@ impl Names {
 
     pub(crate) fn ty(&self, loc: &Location) -> Option<&String> {
         self.types.get(loc)
+    }
+
+    /// Whether a `module` block declares a type named `name` in the crate's
+    /// root module.
+    pub(crate) fn root_type(&self, name: &str) -> bool {
+        self.root_types.contains(name)
     }
 
     /// The other names the module of the type at `loc` exports it under.

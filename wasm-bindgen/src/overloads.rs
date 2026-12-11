@@ -709,11 +709,14 @@ impl<'a> Gen<'a> {
 /// `a_x`, like its Rust path. A segment whose words PascalCase would run
 /// together stays as written: `Guard_3_8B` is `guard3_8_b`.
 fn path_word(segments: &[String]) -> String {
+    // A name keeps its own spelling where Pascal case would change its
+    // words, less the characters no identifier holds: a bundler's
+    // `Point$1` is `Point1`.
     let word = |s: &String| {
         let pascal = shared::pascal(s);
         match to_snake_case(&pascal) == to_snake_case(s) {
             true => pascal,
-            false => s.clone(),
+            false => crate::naming::ident_chars(s),
         }
     };
     let words: Vec<String> = segments.iter().map(word).collect();

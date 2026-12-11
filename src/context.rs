@@ -55,6 +55,11 @@ pub struct GlobalContext {
     pub projections: std::collections::HashMap<(ScopeId, String), Projection>,
     /// Pending imports that need to be resolved during import resolution.
     pub pending_imports: Vec<PendingImport>,
+    /// The module scopes each module scope re-exports with `export * from`,
+    /// whose exports an import of the module reaches when it names none
+    /// of its own (`import { Stripe } from "./stripe-js"` of an index
+    /// holding `export * from "./stripe"`).
+    pub star_exports: std::collections::HashMap<ScopeId, Vec<ScopeId>>,
     /// The built-in declarations: the opaque interfaces of the global
     /// names no input declares (`Error`, `Promise`, `ReadableStream`, …)
     /// and the aliases of the built-in `Intl` namespace. Lowering reads a
@@ -199,6 +204,7 @@ impl GlobalContext {
             literal_fills: Default::default(),
             projections: Default::default(),
             pending_imports: Vec::new(),
+            star_exports: std::collections::HashMap::new(),
             builtin_type_ids: std::collections::HashSet::new(),
             evaluated_type_ids: std::collections::HashSet::new(),
             ambient_module_scopes: std::collections::HashMap::new(),

@@ -169,8 +169,11 @@ impl<'a> Gen<'a> {
             }
             Pos::Param | Pos::ParamJs | Pos::Inner | Pos::InnerArg | Pos::Elem | Pos::ElemArg => {
                 let inner = self.ty(&core, cx, at, Pos::Inner)?;
+                // A generic binding's JsNullable<T> still has its wrapper
+                // when an inherited builder instantiates T as JsValue.
+                let nullable_type_argument = null && matches!(pos, Pos::Param | Pos::ParamJs);
                 Ok(match (is_js_value(&inner), null) {
-                    (true, _) => inner,
+                    (true, _) if !nullable_type_argument => inner,
                     (_, true) => quote! { JsNullable<#inner> },
                     _ => quote! { JsOption<#inner> },
                 })
@@ -252,6 +255,7 @@ impl<'a> Gen<'a> {
             "Iterator" | "IterableIterator" => quote! { Iterator },
             "AsyncIterator" | "AsyncIterableIterator" => quote! { AsyncIterator },
             "Set" => quote! { Set },
+            "Map" if self.names.root_type("Map") => quote! { ::js_sys::Map },
             "Map" => quote! { Map },
             "Record" | "NumberRecord" => quote! { Object },
             "Iterable" | "AsyncIterable" => return Some(Ok(handle(quote! { JsValue }, pos))),
@@ -700,6 +704,22 @@ mod tests {
         has(&erased, "-> AsyncIterator<ArrayTuple<(JsString, Number)>>;");
         let mono = rust(ir, &mono());
         has(&mono, "a: &Iterator<impl ::wasm_bindgen::JsStringLike>");
+    }
+
+    #[test]
+    fn a_map_export_keeps_the_builtin_map_distinct() {
+        let ir = ts_gen_abi::text::parse(
+            "ir 1; with std; module \"maps\" {
+                class RenderedMap { tiles(): Map<str, Any>; }
+                export { RenderedMap as Map };
+            }",
+        )
+        .expect("the IR parses");
+        let options = GenerateOptions::new().roots(vec![ts_gen_abi::surface::Root::Ir]);
+        let (out, _) = crate::generate_from_ir(ir, Some("maps"), |_| {}, &options)
+            .expect("the IR generates");
+        has(&out, "pub type Map = RenderedMap;");
+        has(&out, "-> ::js_sys::Map<JsString, JsValue>;");
     }
 
     #[test]

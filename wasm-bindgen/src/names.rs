@@ -245,7 +245,9 @@ impl<'a> Gen<'a> {
     /// a `js_sys` type in scope by the glob import, an `--external`
     /// mapping or a web platform default. Beside it the path a `use`
     /// brings it in by under its own name; a qualified name's last
-    /// segment may be a local type's, so its path is spelled in place.
+    /// segment may be a local type's, so its path is spelled in place, as
+    /// is a global's whose name a module's own type takes (the DOM's
+    /// `MouseEvent` beside React's).
     pub(crate) fn external_of(&self, loc: &Location) -> Option<(TokenStream, Option<String>)> {
         let bare = |name: &str| {
             let id = ident(name);
@@ -255,7 +257,10 @@ impl<'a> Gen<'a> {
             (None, [name]) if JS_SYS_RESERVED.contains(&name.as_str()) => Some((bare(name), None)),
             (None, [name]) => {
                 let rust = self.externals.resolve_type(name)?;
-                Some((bare(name), Some(rust.path)))
+                match self.names.root_type(name) {
+                    true => Some((rust.path.parse().ok()?, None)),
+                    false => Some((bare(name), Some(rust.path))),
+                }
             }
             (Some(m), [.., name]) if loc.path.len() == 1 || self.externalised.contains(m) => {
                 let rust = self.externals.resolve(name, m)?;

@@ -1527,7 +1527,7 @@ impl<'a> Lowerer<'a> {
         let mut out: Vec<abi::ExportName> = Vec::new();
         for (_, root) in roots {
             for (public, local, scope) in self.gctx.exports.bindings(root.exports) {
-                let ids = self.gctx.declarations(scope, local);
+                let ids = self.exported_ids(scope, local);
                 let Some(name) = ids.iter().find_map(|&id| self.value_name(id)) else {
                     continue;
                 };
@@ -1541,6 +1541,21 @@ impl<'a> Lowerer<'a> {
             }
         }
         (!out.is_empty()).then_some(out)
+    }
+
+    /// The declarations an export of `scope` names by `local`: those the
+    /// block declares under it, then the one its binding resolves to. For a
+    /// re-export (`export { default as DatePicker } from "./date-picker"`)
+    /// that is the declaration its import binds, which the module lists
+    /// when its file is an input of the module too.
+    fn exported_ids(&self, scope: ScopeId, local: &str) -> Vec<TypeId> {
+        let mut ids = self.gctx.declarations(scope, local).to_vec();
+        if let Some(bound) = self.gctx.scopes.get(scope).get(local) {
+            if !ids.contains(&bound) {
+                ids.push(bound);
+            }
+        }
+        ids
     }
 
     /// Adds to each block's export list the types its module exports
@@ -1559,7 +1574,7 @@ impl<'a> Lowerer<'a> {
             let mut list = m.exports.take().unwrap_or_default();
             for (_, root) in roots {
                 for (public, local, scope) in self.gctx.exports.bindings(root.exports) {
-                    for &id in self.gctx.declarations(scope, local) {
+                    for id in self.exported_ids(scope, local) {
                         let Some(name) = self.exported_type(id, m) else {
                             continue;
                         };

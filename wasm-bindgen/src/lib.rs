@@ -365,9 +365,30 @@ pub fn generate_from_ir(
     let mut gen = gen;
     if !options.import_values.is_empty() {
         let library = lib_name.ok_or_else(|| anyhow::anyhow!("--import-value requires --lib-name"))?;
+        // A component is a function or variable, or a class component.
+        let classes = ir.items.iter().flat_map(|d| match d {
+            ts_gen_abi::ir::Decl::Module(m) if m.spec == library => m.items.as_slice(),
+            _ => &[],
+        });
+        let classes: Vec<&str> = classes
+            .filter_map(|d| match d {
+                ts_gen_abi::ir::Decl::Class(c) if c.kind == ts_gen_abi::ir::ClassKind::Class => {
+                    Some(c.name.as_str())
+                }
+                _ => None,
+            })
+            .collect();
+        let class_component = |name: &String| {
+            gen.surface.types().iter().any(|(location, _)| {
+                location.module.as_deref() == Some(library)
+                    && location.path.len() == 1
+                    && classes.contains(&location.path[0].as_str())
+                    && gen.surface.exported_as(location).contains(name)
+            })
+        };
         let exports = gen.surface.values();
         for name in &options.import_values {
-            if !exports.iter().any(|location| {
+            if !class_component(name) && !exports.iter().any(|location| {
                 location.module.as_deref() == Some(library)
                     && location.path.len() == 1
                     && gen.surface.exported_as(location).contains(name)

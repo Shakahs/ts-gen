@@ -413,7 +413,23 @@ impl<'a> Gen<'a> {
             let types = m.params.iter().map(|p| &p.ty).chain([&m.result]);
             // One without a row is read through the child's parameter.
             let rowless = |r: &TypeRef| mcx.assoc(&r.path).is_some() && cx.assoc(&r.path).is_none();
-            types.for_each(|t| t.walk(&mut |t| open |= matches!(t, Type::Named(r) if rowless(r))));
+            // A parameter of the parent read as any value, under `| null`
+            // (`ref?: RefObject<T | null>`): the parent declares the
+            // setter over `JsNullable<T>`, which the deref instantiates at
+            // `JsNullable<JsValue>`, while `any | null` is `JsValue` alone.
+            let erased = |r: &TypeRef| {
+                let [name] = r.path.segments.as_slice() else {
+                    return false;
+                };
+                let own = m.tparams.iter().any(|tp| tp.name == *name);
+                !own && matches!(subst.get(name.as_str()), Some(Type::Any))
+            };
+            let nulled_erased = |t: &Type| {
+                matches!(t, Type::Nullable(inner, _) if matches!(&**inner, Type::Named(r) if erased(r)))
+            };
+            types.for_each(|t| {
+                t.walk(&mut |t| open |= matches!(t, Type::Named(r) if rowless(r)) || nulled_erased(t))
+            });
             if open {
                 unread.push(js_name(m).to_string());
                 return None;
@@ -434,9 +450,14 @@ impl<'a> Gen<'a> {
             .collect();
         *out = inherit_into(std::mem::take(out), inherit_into(ancestors, own));
         let all: Vec<&Member> = p.members.iter().filter(instance).collect();
+        // The parent's setters are named as its extern block names them,
+        // where two JS names converting alike (`setupFutureUsage` and
+        // `setup_future_usage`) stay apart: `set_setup_future_usage_2`.
+        let declared = p.members.iter().filter(|m| !is_object_new(m));
+        let scope = Scope::of_members(declared, crate::decls::generated_names(p));
         let setter = |m: &&Member| matches!(m.kind, MemberKind::Set(_));
         for set in overloads(all.iter().copied().filter(setter)) {
-            let base = member_base(set[0], &Scope::default(), None);
+            let base = member_base(set[0], &scope, Key::member(set[0]).as_ref());
             let at = At::default();
             let named = self.variants(&set, &base, &pcx, &at, &|_| None, &mut |_, _| ());
             let named = named.iter().map(|v| public(&v.name)).collect();
@@ -1659,6 +1680,24 @@ mod tests {
         has(
             &mono(ir),
             &["impl MinuteBuilder { pub fn step(self, val: f64) -> Self {"],
+        );
+    }
+
+    #[test]
+    fn inherited_ref_builder_preserves_the_nullable_type_argument() {
+        let out = erased(
+            "interface RefObject<T> { get current(): T; }
+             type Ref<T> = Any | RefObject<T!>;
+             interface RefAttributes<T> { @js(object) new();
+                get ref(): Ref<T>?; set ref(value: union Ref<T>!); }
+             interface ClassAttributes<T> extends RefAttributes<T> { @js(object) new(); }",
+        );
+        has(
+            &out,
+            &[
+                "val: &RefObject<JsNullable<T>>",
+                "pub fn ref_with_ref_object(self, val: &RefObject<JsNullable<JsValue>>) -> Self { self.inner.set_ref_with_ref_object(val); self }",
+            ],
         );
     }
 
