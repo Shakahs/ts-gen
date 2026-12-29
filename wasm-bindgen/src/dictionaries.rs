@@ -67,8 +67,13 @@ fn inherit_into(inherited: Vec<Member>, own: Vec<Member>) -> Vec<Member> {
     out
 }
 
-/// The names of the bindings of setters, by the property each writes.
-type Names = Vec<(String, Vec<String>)>;
+/// A parent setter keeps its generic calling convention after substitution.
+struct ParentSetter {
+    name: String,
+    type_argument: Option<Type>,
+}
+
+type Names = Vec<(String, Vec<ParentSetter>)>;
 
 /// The instance members a type inherits, each read where the type is
 /// declared: its parents' type parameters are the arguments `extends`
@@ -533,7 +538,21 @@ impl<'a> Gen<'a> {
             let base = member_base(set[0], &scope, Key::member(set[0]).as_ref());
             let at = At::default();
             let named = self.variants(&set, &base, &pcx, &at, &|_| None, &mut |_, _| ());
-            let named = named.iter().map(|v| public(&v.name)).collect();
+            let binding = |v: &Variant<'_>| {
+                let type_argument = match v.member.params.as_slice() {
+                    [Param { ty: Type::Named(r), .. }]
+                        if matches!(symbols.resolve(&r.path, &pcx), Some(Target::TypeParam)) =>
+                    {
+                        subst.get(r.path.segments[0].as_str()).cloned()
+                    }
+                    _ => None,
+                };
+                ParentSetter {
+                    name: public(&v.name),
+                    type_argument,
+                }
+            };
+            let named = named.iter().map(binding).collect();
             names.push((js_name(set[0]).to_string(), named));
         }
     }
@@ -683,15 +702,31 @@ impl<'d, 'a> Dictionary<'d, 'a> {
                 // The nearest parent's names, where it binds as many.
                 let nearest = self.names.iter().rev().find(|(of, _)| of == js);
                 let named = nearest.filter(|(_, names)| names.len() == variants.len());
-                let named = |i: usize| named.map(|(_, names)| names[i].clone());
-                let bound = variants.into_iter().enumerate().map(|(i, variant)| Setter {
-                    name: named(i).unwrap_or_else(|| public(&variant.name)),
-                    variant,
+                let bound = variants.into_iter().enumerate().map(|(i, mut variant)| {
+                    let parent = named.map(|(_, names)| &names[i]);
+                    let name = parent.map_or_else(|| public(&variant.name), |s| s.name.clone());
+                    // A direct string takes &str, but T = Str takes &JsString
+                    // through the parent's generic setter.
+                    if let (Some(t), [arg]) = (
+                        parent.and_then(|s| s.type_argument.as_ref()),
+                        variant.args.as_mut_slice(),
+                    ) {
+                        if let Given::Param(ty) = &mut arg.arm.given {
+                            let concrete = self.gen.default_arg(t, false, &self.cx, self.at)
+                                .unwrap_or_else(|_| quote! { JsValue });
+                            *ty = if self.gen.options.experimental_generic_mono {
+                                concrete
+                            } else {
+                                quote! { &#concrete }
+                            };
+                        }
+                    }
+                    Setter { name, variant }
                 });
                 // A parent's arguments can make a literal of its type
                 // parameter, whose constant its generic setter doesn't bind.
                 let binds =
-                    |s: &Setter<'_>| nearest.is_none_or(|(_, names)| names.contains(&s.name));
+                    |s: &Setter<'_>| nearest.is_none_or(|(_, names)| names.iter().any(|n| n.name == s.name));
                 field.setters.extend(bound.filter(binds));
             }
             fields.push(field);
@@ -2077,6 +2112,21 @@ mod tests {
         has(
             &mono(ir),
             &["impl MinuteBuilder { pub fn step(self, val: f64) -> Self {"],
+        );
+    }
+
+    #[test]
+    fn inherited_builder_uses_the_generic_setters_default_type() {
+        let ir = "interface Parent<T = Str> {
+                    get tag(): T?; set tag(value: T);
+                    get label(): str?; set label(value: str!); }
+                  interface Child extends Parent { @js(object) new(); }";
+        has(
+            &erased(ir),
+            &[
+                "impl ChildBuilder { pub fn tag(self, val: &JsString) -> Self { self.inner.set_tag(val); self }",
+                "pub fn label(self, val: &str) -> Self { self.inner.set_label(val); self }",
+            ],
         );
     }
 
