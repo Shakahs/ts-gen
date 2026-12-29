@@ -395,7 +395,7 @@ impl<'a> Gen<'a> {
                 quote! { AsyncIterator }
             }
             "Set" => quote! { Set },
-            "Map" if self.names.root_type("Map") => quote! { ::js_sys::Map },
+            "Map" if self.names.declares(&[], "Map") => quote! { ::js_sys::Map },
             "Map" => quote! { Map },
             "Record" | "NumberRecord" => quote! { Object },
             "Iterable" | "AsyncIterable" => return Some(Ok(handle(quote! { JsValue }, pos))),

@@ -1062,7 +1062,7 @@ impl<'a> Gen<'a> {
         if !selected {
             return None;
         }
-        let id = ident(&naming::snake_ident(js));
+        let id = ident(&rustify(Kind::Value, js));
         let items = quote! {
             #[allow(non_upper_case_globals)]
             #[wasm_bindgen(thread_local_v2, js_name = #js)]
