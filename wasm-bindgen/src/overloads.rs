@@ -828,17 +828,17 @@ mod tests {
         );
         // The getter reads the enum, so a program can hold one to write,
         // under the bare name.
-        has(&out, "pub fn set_s(this: &I, val: &Size);");
+        has(&out, "pub fn set_s(this: &I, val: Size);");
         has(&out, "pub fn set_s_with_item(this: &I, val: &Item);");
         has(&out, "pub fn set_s_auto(&self) {");
-        has(&out, "pub fn set_t(this: &I, val: &Text);");
+        has(&out, "pub fn set_t(this: &I, val: Text);");
         has(&out, "pub fn set_t_with_str(this: &I, val: &str);");
         has(&out, "pub fn set_t_x(&self) {");
-        has(&out, "pub fn set_c(this: &I, val: &Fill);");
+        has(&out, "pub fn set_c(this: &I, val: Fill);");
         has(&out, "pub fn set_c_with_f64(this: &I, val: f64);");
         has(&out, "pub fn set_c_a(&self) {");
         has(&out, "pub fn set_c_b(&self) {");
-        has(&out, "pub fn m(this: &I, value: &Fill);");
+        has(&out, "pub fn m(this: &I, value: Fill);");
         has(&out, "pub fn m_with_f64(this: &I, value: f64);");
         has(&out, "pub fn m_a(&self) {");
         has(&out, "pub fn m_b(&self) {");
@@ -879,7 +879,7 @@ mod tests {
             "ir 1;\nenum Base { @js(\"\") Empty; @js(\"on\") On; }\nenum Fill { Base(Base); Text(str); }\ninterface I { get a(): Fill; set a(value: Fill); }",
             &GenerateOptions::new(),
         );
-        has(&out, "pub fn set_a(this: &I, val: &Fill);");
+        has(&out, "pub fn set_a(this: &I, val: Fill);");
         has(&out, "pub fn set_a_with_base(this: &I, val: Base);");
         has(&out, "pub fn set_a_with_str(this: &I, val: &str);");
     }
@@ -929,12 +929,12 @@ mod tests {
         for options in [GenerateOptions::new(), mono] {
             let out = rust(ir, &options);
             for name in [
-                "pub fn set_i(this: &O, val: &Input);",
-                "pub fn set_i_with_info(this: &O, val: &Info);",
+                "pub fn set_i(this: &O, val: Input);",
+                "pub fn set_i_with_info(this: &O, val: Info);",
                 "pub fn set_i_with_req(this: &O, val: &Req);",
                 "pub fn set_i_with_url(this: &O, val: &Url);",
-                "pub fn fetch(input: &Input);",
-                "pub fn fetch_with_info(input: &Info);",
+                "pub fn fetch(input: Input);",
+                "pub fn fetch_with_info(input: Info);",
                 "pub fn fetch_with_req(input: &Req);",
                 "pub fn fetch_with_url(input: &Url);",
             ] {

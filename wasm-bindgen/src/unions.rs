@@ -1161,18 +1161,18 @@ mod tests {
     }
 
     #[test]
-    fn a_parameter_passes_a_literal_arm_and_borrows_an_enum_that_is_an_arm() {
+    fn a_parameter_passes_a_literal_arm_and_an_enum_arm_by_value() {
         check(
             "ir 1;\nclass Leaf {}\nenum Inner { @js(\"a\") A; Number(f64); }\nenum Outer { Inner(Inner); Leaf(Leaf); }\nenum Deep { @js(\"z\") Z; Outer(Outer); }\nnest(p: Outer, q: Deep);\nread(): Deep;",
             &GenerateOptions::new(),
             &[
                 // An enum that is an arm is itself and its own arms, one
                 // level down, its literals among them.
-                "pub fn nest(p: &Outer, q: &Deep);",
-                "pub fn nest_with_inner_and_deep(p: &Inner, q: &Deep);",
-                "pub fn nest_with_leaf_and_outer(p: &Leaf, q: &Outer);",
-                "pub fn nest_with_f64_and_inner(p: f64, q: &Inner);",
-                "pub fn nest_z(p: &Outer) {\n    __nest_z(p, \"z\")\n}",
+                "pub fn nest(p: Outer, q: Deep);",
+                "pub fn nest_with_inner_and_deep(p: Inner, q: Deep);",
+                "pub fn nest_with_leaf_and_outer(p: &Leaf, q: Outer);",
+                "pub fn nest_with_f64_and_inner(p: f64, q: Inner);",
+                "pub fn nest_z(p: Outer) {\n    __nest_z(p, \"z\")\n}",
                 "pub fn nest_z_with_leaf(p: &Leaf) {\n    __nest_z_with_leaf(p, \"z\")\n}",
                 "pub fn nest_a_z() {",
                 "pub enum Outer {\n    A = \"a\",\n    F64(f64),\n    Leaf(Leaf),\n}",
@@ -2321,7 +2321,7 @@ mod tests {
         let items = [
             "pub enum V {\n    ArrayBuffer(ArrayBuffer),\n    Uint8Array(Uint8Array),\n    String(String),\n    Buffer(Buffer),\n}",
             "pub fn v(this: &O) -> V;",
-            "pub fn take(p: &V);",
+            "pub fn take(p: V);",
             // The enum of a buffer read alone is numbered beside the class.
             "pub fn other_js_buffer() -> Buffer2;",
             "pub enum Buffer2 {\n    ArrayBuffer(ArrayBuffer),\n    Uint8Array(Uint8Array),\n}",

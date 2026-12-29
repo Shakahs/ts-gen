@@ -1473,7 +1473,7 @@ mod tests {
     fn the_binding_limit_names_the_member_by_its_path() {
         let ir = "ir 1;\nenum E { A(str); B(f64); C(bool); }\nnamespace ns { class C { m(a: .E, b: .E, c: .E, d: .E); } }";
         let out = crate::rust(ir, &GenerateOptions::new());
-        let whole = "pub fn m(this: &C, a: &super::E, b: &super::E, c: &super::E, d: &super::E);";
+        let whole = "pub fn m(this: &C, a: super::E, b: super::E, c: super::E, d: super::E);";
         assert!(out.contains(whole) && !out.contains("fn m_with"), "{out}");
         let said = warnings(ir, &GenerateOptions::new());
         let limit = "`ns.C.m`: its parameters' arms expand to 81 bindings (above the 64-binding limit), so each enum is taken whole";

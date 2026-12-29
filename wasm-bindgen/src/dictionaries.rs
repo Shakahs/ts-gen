@@ -70,7 +70,7 @@ fn inherit_into(inherited: Vec<Member>, own: Vec<Member>) -> Vec<Member> {
 /// A parent setter keeps its generic calling convention after substitution.
 struct ParentSetter {
     name: String,
-    type_argument: Option<Type>,
+    type_argument: Option<(Type, bool)>,
 }
 
 type Names = Vec<(String, Vec<ParentSetter>)>;
@@ -543,7 +543,13 @@ impl<'a> Gen<'a> {
                     [Param { ty: Type::Named(r), .. }]
                         if matches!(symbols.resolve(&r.path, &pcx), Some(Target::TypeParam)) =>
                     {
-                        subst.get(r.path.segments[0].as_str()).cloned()
+                        let parameter = &r.path.segments[0];
+                        let element = self.family(loc).is_some_and(|family| {
+                            family.param == *parameter || p.assoc.iter().any(|a| {
+                                a.name == *parameter && a.param == family.param
+                            })
+                        });
+                        subst.get(parameter.as_str()).cloned().map(|ty| (ty, element))
                     }
                     _ => None,
                 };
@@ -707,12 +713,12 @@ impl<'d, 'a> Dictionary<'d, 'a> {
                     let name = parent.map_or_else(|| public(&variant.name), |s| s.name.clone());
                     // A direct string takes &str, but T = Str takes &JsString
                     // through the parent's generic setter.
-                    if let (Some(t), [arg]) = (
+                    if let (Some((t, element)), [arg]) = (
                         parent.and_then(|s| s.type_argument.as_ref()),
                         variant.args.as_mut_slice(),
                     ) {
                         if let Given::Param(ty) = &mut arg.arm.given {
-                            let concrete = self.gen.default_arg(t, false, &self.cx, self.at)
+                            let concrete = self.gen.default_arg(t, *element, &self.cx, self.at)
                                 .unwrap_or_else(|_| quote! { JsValue });
                             *ty = if self.gen.options.experimental_generic_mono {
                                 concrete
@@ -2033,9 +2039,9 @@ mod tests {
         has(
             &out,
             &[
-                "pub fn new(a: &V, b: &V, c: &V, d: &V) -> Wide {",
+                "pub fn new(a: V, b: V, c: V, d: V) -> Wide {",
                 "inner.set_a(a);",
-                "pub fn set_a(this: &Wide, val: &V);",
+                "pub fn set_a(this: &Wide, val: V);",
                 "pub fn set_a_with_str(this: &Wide, val: &str);",
                 "pub fn set_a_with_f64(this: &Wide, val: f64);",
             ],
@@ -2136,14 +2142,14 @@ mod tests {
             "interface RefObject<T> { get current(): T; }
              enum Ref { RefObject(RefObject<Any!>); Any(Any); }
              interface RefAttributes<T> { @js(object) new();
-                get ref(): Ref?; set ref(value: union Ref!); }
+                get ref(): Ref?; set ref(value: Ref!); }
              interface ClassAttributes<T> extends RefAttributes<T> { @js(object) new(); }",
         );
         has(
             &out,
             &[
                 "val: &RefObject<JsNullable<JsValue>>",
-                "impl<T: ::wasm_bindgen::JsGeneric> ClassAttributesBuilder<T> { pub fn ref_(self, val: &RefObject<JsNullable<JsValue>>) -> Self { self.inner.set_ref(val); self }",
+                "impl<T: ::wasm_bindgen::JsGeneric> ClassAttributesBuilder<T> { pub fn ref_(self, val: Ref) -> Self { self.inner.set_ref(val); self } pub fn ref_with_ref_object(self, val: &RefObject<JsNullable<JsValue>>) -> Self { self.inner.set_ref_with_ref_object(val); self }",
             ],
         );
     }

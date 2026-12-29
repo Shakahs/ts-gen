@@ -812,7 +812,7 @@ mod tests {
         let out = check(
             &format!("{PAYLOADS}m(x: arr<E>, y: Wide, z: arr<Mixed?>): Child;\nmaybe(x: Hd<E>): E?;\nget all(): arr<E>;\nclass Hd<V> {{}}"),
             &[
-                "pub fn m(x: &[E], y: f64, z: &[JsValue]) -> Child;",
+                "pub fn m(x: &[E], y: f64, z: &[Option<Mixed>]) -> Child {",
                 "pub fn maybe<V: ::wasm_bindgen::JsGeneric>(x: &Hd<V>) -> Option<E>;",
                 "pub enum E {\n    String(String),\n    Foo(Foo),\n}",
                 "pub enum Child {\n    String(String),\n    Foo(Foo),\n    Bar(Bar),\n}",
@@ -881,7 +881,7 @@ mod tests {
                 "pub fn u_with_bar(x: &Bar, y: f64);",
                 "pub fn u_a(x: &str) {\n    __u_a(x, \"a\")\n}",
                 // The enum a program holds keeps the bare name.
-                "pub fn opt(x: &E, z: Option<f64>) -> Option<E>;",
+                "pub fn opt(x: E, z: Option<f64>) -> Option<E>;",
                 "pub fn opt_with_str(x: &str, z: Option<f64>) -> Option<E>;",
                 "pub fn opt_with_foo(x: &Foo, z: Option<f64>) -> Option<E>;",
                 "pub fn opt_with_null(z: Option<f64>) -> Option<E> {",
@@ -903,9 +903,9 @@ mod tests {
         let out = check(
             ir,
             &[
-                "pub fn m(this: &I, s: S, n: N, o: &Open);",
+                "pub fn m(this: &I, s: S, n: N, o: Open);",
                 "pub fn set_s(this: &I, val: S);",
-                "pub fn set_o(this: &I, val: &Open);",
+                "pub fn set_o(this: &I, val: Open);",
             ],
         );
         assert!(!out.contains("_with_") && !out.contains("fn m_"), "{out}");
@@ -961,11 +961,11 @@ mod tests {
                 "#[wasm_bindgen(private, fallback)]\n#[derive(Clone, Debug)]\npub enum Rel {\n    Zoned(Zoned),\n    String(String),\n    Day(Day),\n    Mode(Mode),\n    Object(Object),\n}",
                 // A parameter of it binds each arm, and each arm of an
                 // enum that is an arm, after that enum.
-                "pub fn rel(x: &Rel) -> Rel;",
-                "pub fn rel_with_zl(x: &Zl) -> Rel;",
+                "pub fn rel(x: Rel) -> Rel;",
+                "pub fn rel_with_zl(x: Zl) -> Rel;",
                 "pub fn rel_with_zoned(x: &Zoned) -> Rel;",
                 "pub fn rel_with_str(x: &str) -> Rel;",
-                "pub fn rel_with_dl(x: &Dl) -> Rel;",
+                "pub fn rel_with_dl(x: Dl) -> Rel;",
                 "pub fn rel_with_day(x: &Day) -> Rel;",
                 "pub fn rel_with_mode(x: Mode) -> Rel;",
             ],
@@ -1022,9 +1022,10 @@ mod tests {
         check(
             &format!("{PAYLOADS}enum Tree {{ Leaf(str); Fork(arr<Tree>); }}\nenum Loop {{ A(Loop); }}\ngrow(x: Tree): Tree?;\nturn(x: Loop?): Loop;"),
             &[
-                "pub fn grow(x: &Tree) -> Option<Tree>;",
+                "pub fn grow(x: Tree) -> Option<Tree>;",
                 "pub fn grow_with_str(x: &str) -> Option<Tree>;",
-                "pub fn grow_with_slice(x: &[Tree]) -> Option<Tree>;",
+                "pub fn grow_with_slice(x: &[Tree]) -> Option<Tree> {",
+                "fn __grow_with_slice(x: &[::wasm_bindgen::JsValue]) -> Option<Tree>;",
                 "pub enum Tree {\n    String(String),\n    VecOfTree(Vec<JsValue>),\n}",
                 "pub fn turn(x: Option<&JsValue>) -> JsValue;",
                 "pub type Loop = JsValue;",
@@ -1038,10 +1039,10 @@ mod tests {
         let out = check(
             &format!("{PAYLOADS}{ir}"),
             &[
-                "pub fn al(x: &E);",
+                "pub fn al(x: E);",
                 "pub fn al_with_str(x: &str);",
                 "pub fn al_with_foo(x: &Foo);",
-                "pub fn opt(x: Option<&E>);",
+                "pub fn opt(x: Option<E>);",
                 "pub fn opt_with_str(x: Option<&str>);",
                 "pub fn opt_with_foo(x: &Foo);",
             ],
@@ -1066,7 +1067,7 @@ mod tests {
         check(
             &format!("{PAYLOADS}export class Ex {{ f(x: E); }}"),
             &[
-                "pub fn f(this: &Ex, x: &E);",
+                "pub fn f(this: &Ex, x: E);",
                 "pub fn f_with_str(this: &Ex, x: &str);",
                 "pub fn f_with_foo(this: &Ex, x: &Foo);",
             ],
@@ -1087,7 +1088,7 @@ mod tests {
         let out = crate::rust(&ir, &GenerateOptions::new());
         assert_eq!(out.matches("pub fn at").count(), 64, "{out}");
         assert!(!out.contains("&E8"), "{out}");
-        assert!(out.contains("pub fn over(a: &E5, b: &E13);"), "{out}");
+        assert!(out.contains("pub fn over(a: E5, b: E13);"), "{out}");
         assert_eq!(out.matches("pub fn over").count(), 1, "{out}");
         let said = warnings(&ir, &GenerateOptions::new());
         let limit = "`over`: its parameters' arms expand to 65 bindings (above the 64-binding limit), so each enum is taken whole";
@@ -1184,9 +1185,9 @@ mod tests {
                 "pub fn style(this: &C, s: NumberFormatOptionsStyle) -> Option<NumberFormatOptionsStyle>;",
                 "pub fn digits(this: &C, d: DurationFormatOptionsFractionalDigits);",
                 "pub fn prim(this: &C) -> DateToPrimitiveResult;",
-                "pub fn take(this: &C, p: &DateToPrimitiveResult, c: &[BigInt64ArrayCompareFn]);",
-                "pub fn take_with_str(this: &C, p: &str, c: &[BigInt64ArrayCompareFn]);",
-                "pub fn take_with_f64(this: &C, p: f64, c: &[BigInt64ArrayCompareFn]);",
+                "pub fn take(&self, p: DateToPrimitiveResult, c: &[BigInt64ArrayCompareFn]) {",
+                "pub fn take_with_str(&self, p: &str, c: &[BigInt64ArrayCompareFn]) {",
+                "pub fn take_with_f64(&self, p: f64, c: &[BigInt64ArrayCompareFn]) {",
                 "pub fn again(s: NumberFormatOptionsStyle);",
                 "#[wasm_bindgen(private)]\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum NumberFormatOptionsStyle {\n    Decimal = \"decimal\",\n    Percent = \"percent\",\n    Currency = \"currency\",\n    Unit = \"unit\",\n}",
                 "#[repr(u32)]\npub enum DurationFormatOptionsFractionalDigits {\n    _0 = 0u32,",
@@ -1278,7 +1279,7 @@ mod tests {
                 "#[derive(Clone, Debug)]\npub enum Status {\n    _200 = 200,\n    _404 = 404,\n    F64(f64),\n}",
                 "pub enum Width {\n    Auto = \"auto\",\n    _0 = 0,\n    F64(f64),\n}",
                 "impl ::core::convert::From<f64> for Status {",
-                "pub fn use_(t: &Status, w: &Width) -> Status;",
+                "pub fn use_(t: Status, w: Width) -> Status;",
             ],
         );
     }

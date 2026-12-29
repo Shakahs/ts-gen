@@ -185,7 +185,9 @@ mod tests {
 
     #[test]
     fn an_export_names_a_declaration_where_it_is_no_file() {
-        let here = concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml");
+        // The executable exists in a test's runfiles even without the source tree.
+        let executable = std::env::current_exe().expect("test executable");
+        let here = executable.to_str().expect("UTF-8 path to test executable");
         let args = [
             "--mono",
             "--export",

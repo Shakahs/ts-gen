@@ -371,7 +371,9 @@ impl<'a> Gen<'a> {
         let (tokens, used) = self.external_of(loc)?;
         match (used, &loc.module, loc.path.as_slice()) {
             (Some(path), ..) => Some(self.root_relative(path.parse().ok()?, at)),
-            (None, None, [_]) => Some(quote! { ::js_sys::#tokens }),
+            (None, None, [_]) if syn::parse2::<syn::Ident>(tokens.clone()).is_ok() => {
+                Some(quote! { ::js_sys::#tokens })
+            }
             (None, ..) => Some(self.root_relative(tokens, at)),
         }
     }
@@ -840,7 +842,7 @@ mod tests {
         let (out, diagnostics) = generate(ir, external, &[]);
         for item in [
             "#[allow(dead_code)]\nuse ::my::Prim as DateToPrimitiveResult;",
-            "pub fn f(s: ::my_intl::Style, p: &DateToPrimitiveResult) -> DateToPrimitiveResult;",
+            "pub fn f(s: ::my_intl::Style, p: DateToPrimitiveResult) -> DateToPrimitiveResult;",
             "pub fn f_with_str(s: ::my_intl::Style, p: &str) -> DateToPrimitiveResult;",
             "pub fn f_with_f64(s: ::my_intl::Style, p: f64) -> DateToPrimitiveResult;",
         ] {
